@@ -11,7 +11,7 @@ import { ValidationErrorResponseDto } from '../common/dto/field-error.dto'
 export class IntegrationsController {
   constructor(private assignors: AssignorsService, private payables: PayablesService) {}
 
-  @Post('payable')
+  @Post('payable/with-assignor')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Cria cedente e pagável' })
   @ApiCreatedResponse({ type: CreateIntegrationResponseDto })
