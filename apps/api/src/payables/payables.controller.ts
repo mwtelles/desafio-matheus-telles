@@ -7,18 +7,18 @@ import { PayableEntityDto } from './dto/payable-entity.dto'
 import { ValidationErrorResponseDto } from '../common/dto/field-error.dto'
 
 @ApiTags('payable')
-@Controller('integrations')
+@Controller('integrations/payable')
 export class PayablesController {
   constructor(private service: PayablesService) {}
 
-  @Post('payables')
+  @Post()
   @ApiCreatedResponse({ type: PayableEntityDto })
   @ApiBadRequestResponse({ type: ValidationErrorResponseDto })
   create(@Body() dto: CreatePayableDto) {
     return this.service.create(dto)
   }
 
-  @Get('payable/:id')
+  @Get(':id')
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: PayableEntityDto })
   @ApiNotFoundResponse()
@@ -26,7 +26,7 @@ export class PayablesController {
     return this.service.findById(id)
   }
 
-  @Put('payables/:id')
+  @Put(':id')
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: PayableEntityDto })
   @ApiBadRequestResponse({ type: ValidationErrorResponseDto })
@@ -35,7 +35,7 @@ export class PayablesController {
     return this.service.update(id, dto)
   }
 
-  @Delete('payables/:id')
+  @Delete(':id')
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ schema: { example: { id: '3fa85f64-5717-4562-b3fc-2c963f66afa6' } } })
   @ApiNotFoundResponse()
