@@ -1,10 +1,11 @@
 import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common'
-import { ApiBadRequestResponse, ApiBearerAuth, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags } from '@nestjs/swagger'
+import { ApiBadRequestResponse, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags, ApiBearerAuth } from '@nestjs/swagger'
 import { PayablesService } from './payables.service'
 import { CreatePayableDto } from './dto/create-payable.dto'
 import { UpdatePayableDto } from './dto/update-payable.dto'
 import { PayableEntityDto } from './dto/payable-entity.dto'
 import { ValidationErrorResponseDto } from '../common/dto/field-error.dto'
+import { Scopes } from '../auth/scopes.decorator'
 
 @ApiTags('payable')
 @ApiBearerAuth()
@@ -13,6 +14,7 @@ export class PayablesController {
   constructor(private service: PayablesService) {}
 
   @Post()
+  @Scopes('payable:write')
   @ApiCreatedResponse({ type: PayableEntityDto })
   @ApiBadRequestResponse({ type: ValidationErrorResponseDto })
   create(@Body() dto: CreatePayableDto) {
@@ -20,6 +22,7 @@ export class PayablesController {
   }
 
   @Get(':id')
+  @Scopes('payable:read')
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: PayableEntityDto })
   @ApiNotFoundResponse()
@@ -28,6 +31,7 @@ export class PayablesController {
   }
 
   @Put(':id')
+  @Scopes('payable:write')
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ type: PayableEntityDto })
   @ApiBadRequestResponse({ type: ValidationErrorResponseDto })
@@ -37,6 +41,7 @@ export class PayablesController {
   }
 
   @Delete(':id')
+  @Scopes('payable:write')
   @ApiParam({ name: 'id', format: 'uuid' })
   @ApiOkResponse({ schema: { example: { id: '3fa85f64-5717-4562-b3fc-2c963f66afa6' } } })
   @ApiNotFoundResponse()

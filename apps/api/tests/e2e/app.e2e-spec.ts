@@ -47,6 +47,12 @@ describe('E2E', () => {
     prisma = app.get(PrismaService)
     await app.init()
 
+    await prisma.user.upsert({
+      where: { login: 'aprovame' },
+      update: { scopes: 'assignor:read,assignor:write,payable:read,payable:write' },
+      create: { login: 'aprovame', password: 'aprovame', scopes: 'assignor:read,assignor:write,payable:read,payable:write' }
+    })
+
     const auth = await request(app.getHttpServer())
       .post('/integrations/auth')
       .send({ login: 'aprovame', password: 'aprovame' })

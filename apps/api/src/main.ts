@@ -40,7 +40,7 @@ async function bootstrap() {
   const config = new DocumentBuilder()
     .setTitle('Bankme Integrations API')
     .setDescription('API do desafio')
-    .setContact('Matheus Telles', 'business.mwtelles@gmail.com', 'https://www.linkedin.com/in/mwtelles/')
+    .setContact('Matheus Telles', 'https://www.linkedin.com/in/mwtelles/', 'business.mwtelles@gmail.com')
     .setVersion('0.1.0')
     .addBearerAuth()
     .build()

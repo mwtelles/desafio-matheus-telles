@@ -1,10 +1,11 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common'
-import { ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiCreatedResponse, ApiOperation, ApiTags } from '@nestjs/swagger'
+import { ApiBadRequestResponse, ApiBody, ApiCreatedResponse, ApiOperation, ApiTags, ApiBearerAuth } from '@nestjs/swagger'
 import { PayableWithAssignorDto } from './dto/payable-with-assignor.dto'
 import { AssignorsService } from '../assignors/assignors.service'
 import { PayablesService } from '../payables/payables.service'
 import { CreateIntegrationResponseDto } from './dto/create-integration.response'
 import { ValidationErrorResponseDto } from '../common/dto/field-error.dto'
+import { Scopes } from '../auth/scopes.decorator'
 
 @ApiTags('integrations')
 @ApiBearerAuth()
@@ -13,6 +14,7 @@ export class IntegrationsController {
   constructor(private assignors: AssignorsService, private payables: PayablesService) {}
 
   @Post('payable/with-assignor')
+  @Scopes('assignor:write', 'payable:write')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Cria cedente e pagável' })
   @ApiCreatedResponse({ type: CreateIntegrationResponseDto })
