@@ -1,0 +1,38 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Assignor {
+  id        String   @id @default(uuid())
+  document  String   @unique @db.VarChar(30)
+  email     String   @unique @db.VarChar(140)
+  phone     String   @db.VarChar(20)
+  name      String   @db.VarChar(140)
+  payables  Payable[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Payable {
+  id           String   @id @default(uuid())
+  value        Decimal  @db.Decimal(15, 2)
+  emissionDate DateTime
+  assignorId   String
+  assignor     Assignor @relation(fields: [assignorId], references: [id], onDelete: Restrict)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model User {
+  id        String   @id @default(uuid())
+  login     String   @unique
+  password  String
+  scopes    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

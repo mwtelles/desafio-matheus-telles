@@ -1,0 +1,26 @@
+version: '3.9'
+services:
+  api:
+    build:
+      context: ../../apps/api
+    environment:
+      - PORT=5029
+      - NODE_ENV=development
+    ports:
+      - "5029:5029"
+  web:
+    build:
+      context: ../../apps/web
+    command: ["pnpm","dev","--host","0.0.0.0"]
+    ports:
+      - "8080:8080"
+    environment:
+      - VITE_API_URL=http://api:5029
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+  mailhog:
+    image: mailhog/mailhog
+    ports:
+      - "8025:8025"
