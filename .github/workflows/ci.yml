@@ -3,9 +3,13 @@ on:
   push:
     branches: [ main, feature/** ]
   pull_request:
+permissions:
+  contents: read
 jobs:
-  build:
+  build-and-test:
     runs-on: ubuntu-latest
+    env:
+      JWT_SECRET: ci-secret
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -15,7 +19,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: 'pnpm'
-      - run: pnpm install
-      - run: pnpm -C apps/api build
-      - run: pnpm -C apps/web build
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Prisma generate
+        run: pnpm -C apps/api prisma:generate
+      - name: Build API
+        run: pnpm -C apps/api build
+      - name: Build Web
+        run: pnpm -C apps/web build
+      - name: Unit tests (API)
+        run: pnpm -C apps/api test
+      - name: E2E tests (API)
+        run: pnpm -C apps/api test:e2e
