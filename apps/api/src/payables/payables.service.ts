@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { Prisma } from '@prisma/client';
 import { CreatePayableDto } from './dto/create-payable.dto'
 import { UpdatePayableDto } from './dto/update-payable.dto'
+import { Decimal } from '@prisma/client/runtime/library';
 
 @Injectable()
 export class PayablesService {
@@ -14,7 +15,7 @@ export class PayablesService {
     return await this.prisma.payable.create({
       data: {
         id: data.id,
-        value: new Prisma.Decimal(data.value),
+        value: new Decimal(data.value),
         emissionDate: new Date(data.emissionDate),
         assignorId: data.assignorId
       }
@@ -29,7 +30,7 @@ export class PayablesService {
 
   async update(id: string, data: UpdatePayableDto) {
     const payload: any = {}
-    if (typeof data.value === 'number') payload.value = new Prisma.Decimal(data.value)
+    if (typeof data.value === 'number') payload.value = new Decimal(data.value)
     if (data.emissionDate) payload.emissionDate = new Date(data.emissionDate)
     if (data.assignorId) {
       const a = await this.prisma.assignor.findUnique({ where: { id: data.assignorId } })

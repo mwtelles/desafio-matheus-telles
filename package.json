@@ -19,7 +19,8 @@
     "test": "concurrently -k \"pnpm -C apps/api test\" \"pnpm -C apps/web test\"",
     "openapi:gen": "pnpm -C apps/api openapi:emit && pnpm -C apps/web openapi:gen",
     "compose:up": "docker compose -f infra/docker/docker-compose.yml up -d --build",
-    "compose:down": "docker compose -f infra/docker/docker-compose.yml down -v"
+    "compose:down": "docker compose -f infra/docker/docker-compose.yml down -v",
+    "compose:build:nocache": "docker compose -f infra/docker/docker-compose.yml build --no-cache"
   },
   "devDependencies": {
     "concurrently": "^9.0.0"
