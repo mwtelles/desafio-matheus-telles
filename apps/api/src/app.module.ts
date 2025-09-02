@@ -2,8 +2,12 @@ import { Module } from '@nestjs/common'
 import { IntegrationsModule } from './integrations/integrations.module'
 import { AssignorsModule } from './assignors/assignors.module'
 import { PayablesModule } from './payables/payables.module'
+import { AuthModule } from './auth/auth.module'
+import { APP_GUARD } from '@nestjs/core'
+import { JwtAuthGuard } from './auth/jwt-auth.guard'
 
 @Module({
-  imports: [IntegrationsModule, AssignorsModule, PayablesModule],
+  imports: [AuthModule, IntegrationsModule, AssignorsModule, PayablesModule],
+  providers: [{ provide: APP_GUARD, useExisting: JwtAuthGuard }],
 })
 export class AppModule {}

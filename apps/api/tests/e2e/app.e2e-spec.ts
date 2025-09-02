@@ -26,6 +26,7 @@ function formatErrors(errors: ValidationError[], parent = ''): any[] {
 describe('E2E', () => {
   let app: INestApplication
   let prisma: PrismaService
+  let token: string
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile()
@@ -45,6 +46,12 @@ describe('E2E', () => {
     }))
     prisma = app.get(PrismaService)
     await app.init()
+
+    const auth = await request(app.getHttpServer())
+      .post('/integrations/auth')
+      .send({ login: 'aprovame', password: 'aprovame' })
+      .expect(200)
+    token = auth.body.access_token
   })
 
   beforeEach(async () => {
@@ -56,6 +63,10 @@ describe('E2E', () => {
     await app.close()
   })
 
+  it('rota protegida sem token retorna 401', async () => {
+    await request(app.getHttpServer()).get('/integrations/assignor/some-id').expect(401)
+  })
+
   it('assignor CRUD', async () => {
     const a = {
       id: '7b6b1a24-7b9f-4f1c-91b1-9b6c3f7c5d10',
@@ -64,17 +75,35 @@ describe('E2E', () => {
       phone: '+5511999999999',
       name: 'Empresa XYZ'
     }
-    const created = await request(app.getHttpServer()).post('/integrations/assignor').send(a).expect(201)
+    const created = await request(app.getHttpServer())
+      .post('/integrations/assignor')
+      .set('Authorization', `Bearer ${token}`)
+      .send(a)
+      .expect(201)
     expect(created.body.id).toBe(a.id)
 
-    const got = await request(app.getHttpServer()).get(`/integrations/assignor/${a.id}`).expect(200)
+    const got = await request(app.getHttpServer())
+      .get(`/integrations/assignor/${a.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200)
     expect(got.body.email).toBe(a.email)
 
-    const upd = await request(app.getHttpServer()).put(`/integrations/assignor/${a.id}`).send({ name: 'Empresa XYZ Nova' }).expect(200)
+    const upd = await request(app.getHttpServer())
+      .put(`/integrations/assignor/${a.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Empresa XYZ Nova' })
+      .expect(200)
     expect(upd.body.name).toBe('Empresa XYZ Nova')
 
-    await request(app.getHttpServer()).delete(`/integrations/assignor/${a.id}`).expect(200)
-    await request(app.getHttpServer()).get(`/integrations/assignor/${a.id}`).expect(404)
+    await request(app.getHttpServer())
+      .delete(`/integrations/assignor/${a.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200)
+
+    await request(app.getHttpServer())
+      .get(`/integrations/assignor/${a.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(404)
   })
 
   it('payable CRUD direto', async () => {
@@ -85,7 +114,11 @@ describe('E2E', () => {
       phone: '+5511888888888',
       name: 'Outra SA'
     }
-    await request(app.getHttpServer()).post('/integrations/assignor').send(a).expect(201)
+    await request(app.getHttpServer())
+      .post('/integrations/assignor')
+      .set('Authorization', `Bearer ${token}`)
+      .send(a)
+      .expect(201)
 
     const p = {
       id: '3fa85f64-5717-4562-b3fc-2c963f66afa6',
@@ -93,16 +126,34 @@ describe('E2E', () => {
       emissionDate: '2025-09-02T00:33:41.202Z',
       assignorId: a.id
     }
-    await request(app.getHttpServer()).post('/integrations/payable').send(p).expect(201)
+    await request(app.getHttpServer())
+      .post('/integrations/payable')
+      .set('Authorization', `Bearer ${token}`)
+      .send(p)
+      .expect(201)
 
-    const got = await request(app.getHttpServer()).get(`/integrations/payable/${p.id}`).expect(200)
+    const got = await request(app.getHttpServer())
+      .get(`/integrations/payable/${p.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200)
     expect(got.body.assignorId).toBe(a.id)
 
-    const upd = await request(app.getHttpServer()).put(`/integrations/payable/${p.id}`).send({ value: 199.99 }).expect(200)
+    const upd = await request(app.getHttpServer())
+      .put(`/integrations/payable/${p.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ value: 199.99 })
+      .expect(200)
     expect(Number(upd.body.value)).toBeCloseTo(199.99, 2)
 
-    await request(app.getHttpServer()).delete(`/integrations/payable/${p.id}`).expect(200)
-    await request(app.getHttpServer()).get(`/integrations/payable/${p.id}`).expect(404)
+    await request(app.getHttpServer())
+      .delete(`/integrations/payable/${p.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200)
+
+    await request(app.getHttpServer())
+      .get(`/integrations/payable/${p.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(404)
   })
 
   it('payable with-assignor integrado', async () => {
@@ -120,7 +171,11 @@ describe('E2E', () => {
         name: 'Nova Ltda'
       }
     }
-    const res = await request(app.getHttpServer()).post('/integrations/payable/with-assignor').send(body).expect(201)
+    const res = await request(app.getHttpServer())
+      .post('/integrations/payable/with-assignor')
+      .set('Authorization', `Bearer ${token}`)
+      .send(body)
+      .expect(201)
     expect(res.body.assignor.id).toBe(body.assignor.id)
     expect(res.body.payable.id).toBe(body.payable.id)
   })
@@ -132,7 +187,11 @@ describe('E2E', () => {
       emissionDate: '2025-09-02T00:33:41.202Z',
       assignorId: '99999999-9999-4999-8999-999999999999'
     }
-    const res = await request(app.getHttpServer()).post('/integrations/payable').send(p).expect(400)
+    const res = await request(app.getHttpServer())
+      .post('/integrations/payable')
+      .set('Authorization', `Bearer ${token}`)
+      .send(p)
+      .expect(400)
     expect(res.body.errors[0].field).toBe('assignorId')
   })
 })
