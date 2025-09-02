@@ -1,5 +1,5 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, UnauthorizedException } from '@nestjs/common'
-import { ApiOperation, ApiTags } from '@nestjs/swagger'
+import { ApiNotFoundResponse, ApiOkResponse, ApiOperation, ApiTags, ApiUnauthorizedResponse } from '@nestjs/swagger'
 import { AuthService } from './auth.service'
 import { LoginDto } from './dto/login.dto'
 import { Public } from './public.decorator'
@@ -12,9 +12,10 @@ export class AuthController {
   @Public()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Autenticação e emissão de JWT (60s)' })
+  @ApiUnauthorizedResponse({ description: 'Não autorizado' })
+  @ApiNotFoundResponse({ description: 'Usuário não encontrado' })
+  @ApiOkResponse({ schema: { example: { access_token: 'token', expiresIn: 60 } } })
   async login(@Body() dto: LoginDto) {
-    const r = await this.service.login(dto.login, dto.password)
-    if (!r) throw new UnauthorizedException('Não autorizado')
-    return r
+    return this.service.login(dto.login, dto.password)
   }
 }

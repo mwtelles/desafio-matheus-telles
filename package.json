@@ -20,7 +20,9 @@
     "openapi:gen": "pnpm -C apps/api openapi:emit && pnpm -C apps/web openapi:gen",
     "compose:up": "docker compose -f infra/docker/docker-compose.yml up -d --build",
     "compose:down": "docker compose -f infra/docker/docker-compose.yml down -v",
-    "compose:build:nocache": "docker compose -f infra/docker/docker-compose.yml build --no-cache"
+    "compose:build:nocache": "docker compose -f infra/docker/docker-compose.yml build --no-cache",
+    "compose:migrate": "docker compose -f infra/docker/docker-compose.yml run --rm migrator",
+    "compose:restart": "docker compose -f infra/docker/docker-compose.yml up -d --build api web"
   },
   "devDependencies": {
     "concurrently": "^9.0.0"

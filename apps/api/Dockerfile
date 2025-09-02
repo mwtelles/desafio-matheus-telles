@@ -20,4 +20,10 @@ RUN apt-get update && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /app /app
 
 EXPOSE 5029
-CMD ["node","apps/api/dist/src/main.js"]
+CMD ["sh","-lc","\
+  mkdir -p apps/api/prisma/data && \
+  pnpm -C apps/api exec prisma migrate deploy && \
+  pnpm -C apps/api prisma:seed || true && \
+  node apps/api/dist/src/main.js \
+"]
+
