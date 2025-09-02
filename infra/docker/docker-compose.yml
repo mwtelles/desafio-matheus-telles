@@ -9,14 +9,19 @@ services:
       - PORT=5029
       - NODE_ENV=production
       - JWT_SECRET=dev-secret
-      - DATABASE_URL=file:./data/dev.db
+      - DATABASE_URL=file:/app/apps/api/prisma/data/dev.db
       - ADMIN_LOGIN=aprovame
       - ADMIN_PASSWORD=aprovame
       - ADMIN_SCOPES=assignor:read,assignor:write,payable:read,payable:write,users:read,users:write
+      - MAIL_HOST=mailhog
+      - MAIL_PORT=1025
+      - MAIL_FROM=no-reply@bankme.local
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
     ports:
       - "5029:5029"
     volumes:
-      - api_data:/app/apps/api/data
+      - api_data:/app/apps/api/prisma/data
     depends_on:
       - redis
       - mailhog
