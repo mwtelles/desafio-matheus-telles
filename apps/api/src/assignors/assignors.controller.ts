@@ -1,11 +1,12 @@
 import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common'
-import { ApiBadRequestResponse, ApiConflictResponse, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags } from '@nestjs/swagger'
+import { ApiBadRequestResponse, ApiBearerAuth, ApiConflictResponse, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags } from '@nestjs/swagger'
 import { AssignorsService } from './assignors.service'
 import { AssignorDto } from '../integrations/dto/assignor.dto'
 import { UpdateAssignorDto } from './dto/update-assignor.dto'
 import { ValidationErrorResponseDto } from '../common/dto/field-error.dto'
 
 @ApiTags('assignor')
+@ApiBearerAuth()
 @Controller('integrations/assignor')
 export class AssignorsController {
   constructor(private service: AssignorsService) {}

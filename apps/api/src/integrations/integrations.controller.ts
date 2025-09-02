@@ -1,5 +1,5 @@
 import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common'
-import { ApiBadRequestResponse, ApiBody, ApiCreatedResponse, ApiOperation, ApiTags } from '@nestjs/swagger'
+import { ApiBadRequestResponse, ApiBearerAuth, ApiBody, ApiCreatedResponse, ApiOperation, ApiTags } from '@nestjs/swagger'
 import { PayableWithAssignorDto } from './dto/payable-with-assignor.dto'
 import { AssignorsService } from '../assignors/assignors.service'
 import { PayablesService } from '../payables/payables.service'
@@ -7,6 +7,7 @@ import { CreateIntegrationResponseDto } from './dto/create-integration.response'
 import { ValidationErrorResponseDto } from '../common/dto/field-error.dto'
 
 @ApiTags('integrations')
+@ApiBearerAuth()
 @Controller('integrations')
 export class IntegrationsController {
   constructor(private assignors: AssignorsService, private payables: PayablesService) {}

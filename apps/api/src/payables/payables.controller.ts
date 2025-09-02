@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common'
-import { ApiBadRequestResponse, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags } from '@nestjs/swagger'
+import { ApiBadRequestResponse, ApiBearerAuth, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags } from '@nestjs/swagger'
 import { PayablesService } from './payables.service'
 import { CreatePayableDto } from './dto/create-payable.dto'
 import { UpdatePayableDto } from './dto/update-payable.dto'
@@ -7,6 +7,7 @@ import { PayableEntityDto } from './dto/payable-entity.dto'
 import { ValidationErrorResponseDto } from '../common/dto/field-error.dto'
 
 @ApiTags('payable')
+@ApiBearerAuth()
 @Controller('integrations/payable')
 export class PayablesController {
   constructor(private service: PayablesService) {}
