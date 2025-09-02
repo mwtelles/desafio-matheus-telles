@@ -6,6 +6,7 @@ const config: Config = {
   moduleFileExtensions: ['ts', 'js'],
   testEnvironment: 'node',
   globalSetup: '<rootDir>/tests/e2e/jest-global-setup.ts',
+  setupFiles: ['<rootDir>/tests/e2e/jest-set-env.js'],
   testTimeout: 60000,
   clearMocks: true
 }

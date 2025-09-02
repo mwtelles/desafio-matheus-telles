@@ -31,3 +31,6 @@ jobs:
         run: pnpm -C apps/api test
       - name: E2E tests (API)
         run: pnpm -C apps/api test:e2e
+        env:
+          DATABASE_URL: "file:./test.db"
+          JWT_SECRET: ci-secret
