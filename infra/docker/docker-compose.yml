@@ -1,13 +1,27 @@
-version: '3.9'
+name: desafio-bankme
+
 services:
   api:
     build:
-      context: ../../apps/api
+      context: ../../
+      dockerfile: apps/api/Dockerfile
     environment:
       - PORT=5029
-      - NODE_ENV=development
+      - NODE_ENV=production
+      - JWT_SECRET=dev-secret
+      - DATABASE_URL=file:./data/dev.db
+      - ADMIN_LOGIN=aprovame
+      - ADMIN_PASSWORD=aprovame
+      - ADMIN_SCOPES=assignor:read,assignor:write,payable:read,payable:write,users:read,users:write
     ports:
       - "5029:5029"
+    volumes:
+      - api_data:/app/apps/api/data
+    depends_on:
+      - redis
+      - mailhog
+    restart: unless-stopped
+
   web:
     build:
       context: ../../apps/web
@@ -15,12 +29,22 @@ services:
     ports:
       - "8080:8080"
     environment:
-      - VITE_API_URL=http://api:5029
+      - VITE_API_URL=http://localhost:5029
+    depends_on:
+      - api
+    restart: unless-stopped
+
   redis:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+    restart: unless-stopped
+
   mailhog:
     image: mailhog/mailhog
     ports:
       - "8025:8025"
+    restart: unless-stopped
+
+volumes:
+  api_data:

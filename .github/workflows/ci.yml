@@ -23,6 +23,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Prisma generate
         run: pnpm -C apps/api prisma:generate
+      - name: Prisma migrate deploy
+        run: pnpm -C apps/api exec prisma migrate deploy
       - name: Build API
         run: pnpm -C apps/api build
       - name: Build Web

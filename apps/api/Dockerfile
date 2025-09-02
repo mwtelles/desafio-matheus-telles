@@ -1,21 +1,23 @@
-FROM node:20-alpine AS builder
+FROM node:20-bookworm-slim AS builder
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@9.7.0 --activate
-COPY package.json pnpm-lock.yaml ./
-COPY tsconfig*.json nest-cli.json ./
-COPY prisma ./prisma
-RUN pnpm install --frozen-lockfile
-COPY src ./src
-RUN pnpm build
 
-FROM node:20-alpine
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json apps/api/package.json
+COPY apps/api/prisma apps/api/prisma
+RUN pnpm install --frozen-lockfile
+
+COPY . .
+RUN pnpm -C apps/api prisma:generate
+RUN pnpm -C apps/api build
+
+FROM node:20-bookworm-slim
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@9.7.0 --activate
 ENV NODE_ENV=production
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/pnpm-lock.yaml ./pnpm-lock.yaml
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/prisma ./prisma
+RUN apt-get update && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /app /app
+
 EXPOSE 5029
-CMD ["node", "dist/main.js"]
+CMD ["node","apps/api/dist/src/main.js"]
