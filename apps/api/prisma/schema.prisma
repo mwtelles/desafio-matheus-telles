@@ -9,10 +9,10 @@ datasource db {
 
 model Assignor {
   id        String   @id @default(uuid())
-  document  String   @unique @db.VarChar(30)
-  email     String   @unique @db.VarChar(140)
-  phone     String   @db.VarChar(20)
-  name      String   @db.VarChar(140)
+  document  String   @unique
+  email     String   @unique
+  phone     String
+  name      String
   payables  Payable[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -20,7 +20,7 @@ model Assignor {
 
 model Payable {
   id           String   @id @default(uuid())
-  value        Decimal  @db.Decimal(15, 2)
+  value        Decimal
   emissionDate DateTime
   assignorId   String
   assignor     Assignor @relation(fields: [assignorId], references: [id], onDelete: Restrict)

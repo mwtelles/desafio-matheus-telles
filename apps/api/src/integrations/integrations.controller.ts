@@ -1,17 +1,22 @@
-import { Body, Controller, Post, HttpCode, HttpStatus } from '@nestjs/common'
-import { ApiBadRequestResponse, ApiOkResponse, ApiOperation, ApiTags, ApiBody } from '@nestjs/swagger'
+import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common'
+import { ApiBadRequestResponse, ApiBody, ApiCreatedResponse, ApiOperation, ApiTags } from '@nestjs/swagger'
 import { PayableWithAssignorDto } from './dto/payable-with-assignor.dto'
+import { AssignorsService } from '../assignors/assignors.service'
+import { PayablesService } from '../payables/payables.service'
+import { CreateIntegrationResponseDto } from './dto/create-integration.response'
+import { ValidationErrorResponseDto } from '../common/dto/field-error.dto'
 
 @ApiTags('integrations')
 @Controller('integrations')
 export class IntegrationsController {
+  constructor(private assignors: AssignorsService, private payables: PayablesService) {}
+
   @Post('payable')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Nível 1 – validação e eco dos dados' })
-  @ApiOkResponse({ description: 'Dados válidos' })
-  @ApiBadRequestResponse({ description: 'Erros de validação' })
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Cria cedente e pagável' })
+  @ApiCreatedResponse({ type: CreateIntegrationResponseDto })
+  @ApiBadRequestResponse({ type: ValidationErrorResponseDto })
   @ApiBody({
-    type: PayableWithAssignorDto,
     schema: {
       example: {
         payable: {
@@ -29,7 +34,9 @@ export class IntegrationsController {
       }
     }
   })
-  createPayable(@Body() dto: PayableWithAssignorDto) {
-    return dto
+  async createPayable(@Body() dto: PayableWithAssignorDto) {
+    const a = await this.assignors.upsert(dto.assignor)
+    const p = await this.payables.create({ ...dto.payable, assignorId: a.id })
+    return { payable: { ...p, emissionDate: p.emissionDate.toISOString() }, assignor: a }
   }
 }
