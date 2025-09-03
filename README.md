@@ -1,62 +1,67 @@
 # Desafio Bankme — Monorepo
 
-> API (NestJS + Prisma + SQLite) • Web (Vite + React) • Docker (API/Web/Redis/Mailhog) • Testes (unit + e2e) • Auth JWT (60s) • Permissões por escopo • **Batch assíncrono (BullMQ)** • **Retentativas + DLQ + Notificação por e-mail** • **CD (ECS/ECR) via GitHub Actions**
+> API (NestJS + Prisma + SQLite) • Web (Vite + React) • Docker (API/Web/Redis/Mailhog) • Testes (unit + e2e) • Auth JWT (60s) • Permissões por escopo • **Batch assíncrono (BullMQ)** • **Retentativas + DLQ + Notificação por e-mail** • **CD (ECS/ECR) via GitHub Actions** • **IaC (Terraform) — VPC, ALB, ECS, ECR, EFS, SSM, OIDC**
 
 ## Índice
 
-- [Arquitetura e pastas](#arquitetura-e-pastas)
-- [Requisitos](#requisitos)
-- [Variáveis de ambiente](#variáveis-de-ambiente)
-- [Como rodar (Docker)](#como-rodar-docker)
-- [Como rodar (local)](#como-rodar-local)
-- [Testes](#testes)
-- [Swagger / Autenticação](#swagger--autenticação)
-- [Recursos da API](#recursos-da-api)
-  - [Autenticação](#autenticação)
-  - [Usuários](#usuários)
-  - [Cedentes (Assignor)](#cedentes-assignor)
-  - [Recebíveis (Payable)](#recebíveis-payable)
-  - [Criação integrada](#criação-integrada)
-  - [Batch (Nível 7/8)](#batch-nível-78)
-- [Validações e formato de erros](#validações-e-formato-de-erros)
-- [Front-end (estado atual)](#front-end-estado-atual)
-- [Deploy (Nível 9 — Cloud / ECS + ECR)](#deploy-nível-9--cloud--ecs--ecr)
-  - [Fluxo do pipeline](#fluxo-do-pipeline)
-  - [Secrets esperadas](#secrets-esperadas)
-  - [Task definitions (ECS)](#task-definitions-ecs)
-  - [Notas de produção](#notas-de-produção)
-- [Checklist dos níveis](#checklist-dos-níveis)
-- [Scripts úteis](#scripts-úteis)
-- [Notas técnicas e decisões](#notas-técnicas-e-decisões)
+* [Arquitetura e pastas](#arquitetura-e-pastas)
+* [Requisitos](#requisitos)
+* [Variáveis de ambiente](#variáveis-de-ambiente)
+* [Como rodar (Docker)](#como-rodar-docker)
+* [Como rodar (local)](#como-rodar-local)
+* [Testes](#testes)
+* [Swagger / Autenticação](#swagger--autenticação)
+* [Recursos da API](#recursos-da-api)
+
+  * [Autenticação](#autenticação)
+  * [Usuários](#usuários)
+  * [Cedentes (Assignor)](#cedentes-assignor)
+  * [Recebíveis (Payable)](#recebíveis-payable)
+  * [Criação integrada](#criação-integrada)
+  * [Batch (Nível 7/8)](#batch-nível-78)
+* [Validações e formato de erros](#validações-e-formato-de-erros)
+* [Front-end (estado atual)](#front-end-estado-atual)
+* [Deploy (Nível 9/10 — Cloud • ECS/ECR • IaC Terraform)](#deploy-nível-910--cloud--ecsecr--iac-terraform)
+
+  * [Fluxo do pipeline](#fluxo-do-pipeline)
+  * [Secrets esperadas (CD)](#secrets-esperadas-cd)
+  * [Infra as Code (Terraform)](#infra-as-code-terraform)
+  * [Bootstrap único da AWS](#bootstrap-único-da-aws)
+  * [Notas de produção](#notas-de-produção)
+* [Checklist dos níveis](#checklist-dos-níveis)
+* [Scripts úteis](#scripts-úteis)
+* [Notas técnicas e decisões](#notas-técnicas-e-decisões)
 
 ## Arquitetura e pastas
 
 ```
 apps/
-api/                # NestJS + Prisma
-src/
-prisma/
-data/           # banco SQLite (dev local)
-Dockerfile
-web/                # Vite + React
-src/
-Dockerfile
+  api/                     # NestJS + Prisma
+    src/
+    prisma/
+    data/                  # SQLite (dev local)
+    Dockerfile
+  web/                     # Vite + React
+    src/
+    Dockerfile
+
 infra/
-docker/
-docker-compose.yml  # orquestração local (api, web, redis, mailhog)
-ecs/
-taskdef-api.json    # template ECS (envsubst)
-taskdef-web.json    # template ECS (envsubst)
+  docker/
+    docker-compose.yml     # orquestração local (api, web, redis, mailhog)
+  terraform/               # IaC (VPC, ALB, ECS, ECR, EFS, SSM, OIDC)
+    *.tf
 .github/
-workflows/            # CI/CD
+  workflows/
+    cd-ecs.yml             # CD: build & push + terraform apply
 assets/
-````
+```
 
 ## Requisitos
 
-- Node.js **20+**
-- **PNPM 9**
-- Docker e Docker Compose
+* Node.js **20+**
+* **PNPM 9**
+* Docker e Docker Compose
+* (Para IaC) Terraform **1.6+**
 
 ## Variáveis de ambiente
 
@@ -74,7 +79,7 @@ REDIS_PORT=6379
 # Nível 8 (retentativas)
 BATCH_MAX_ATTEMPTS=3
 BATCH_BACKOFF_MS=2000
-````
+```
 
 ### Web (`apps/web/.env`, ambiente local)
 
@@ -93,10 +98,7 @@ ADMIN_PASSWORD=aprovame
 ADMIN_SCOPES=assignor:read,assignor:write,payable:read,payable:write,users:read,users:write
 ```
 
-> **Observação (SQLite no Docker):** no compose, o volume mapeia o caminho do banco no container e `DATABASE_URL` usa caminho **absoluto**. Exemplo usado:
->
-> * Volume: `api_data:/app/apps/api/prisma/data`
-> * `DATABASE_URL=file:/app/apps/api/prisma/data/dev.db`
+> **Observação (SQLite no Docker):** o volume mapeia `/app/apps/api/prisma/data` e `DATABASE_URL=file:/app/apps/api/prisma/data/dev.db`.
 
 ## Como rodar (Docker)
 
@@ -108,32 +110,24 @@ Acessos:
 
 * API: [http://localhost:5029](http://localhost:5029) (Swagger em **/docs**)
 * Web: [http://localhost:8080](http://localhost:8080)
-* Mailhog: [http://localhost:8025](http://localhost:8025) (captura os e-mails de notificação)
+* Mailhog: [http://localhost:8025](http://localhost:8025)
 * Redis: `localhost:6379`
-
-Notas:
-
-* A API roda `prisma migrate deploy` e `seed` no start (quando configurado).
-* O SQLite persiste no volume `api_data` (mapeado para `/app/apps/api/prisma/data` no container).
-* Redis e Mailhog sobem juntos para suportar **batch** e **e-mail**.
 
 ### Dicas de inspeção
 
-Entrar no container e ver o arquivo do banco:
+Entrar no container e ver o banco:
 
 ```bash
 docker exec -it desafio-bankme-api-1 sh
 ls -la /app/apps/api/prisma/data
 ```
 
-Checar filas (BullMQ) rapidamente:
+Chaves das filas:
 
 ```bash
 docker exec -it desafio-bankme-redis-1 redis-cli
 KEYS bull:*
 ```
-
-Ver e-mails de batch: abra [http://localhost:8025](http://localhost:8025)
 
 ## Como rodar (local)
 
@@ -142,7 +136,7 @@ API:
 ```bash
 pnpm db:generate
 pnpm db:migrate
-pnpm db:seed   # opcional: cria usuário aprovame/aprovame
+pnpm db:seed   # opcional
 pnpm -C apps/api start:dev
 ```
 
@@ -175,11 +169,10 @@ Observações:
 
 * E2E usa `DATABASE_URL=file:./test.db`.
 * `JWT_SECRET` é injetado nos testes.
-* O token é obtido via `/integrations/auth`.
 
 ## Swagger / Autenticação
 
-1. `POST /integrations/auth` com:
+1. `POST /integrations/auth`:
 
 ```json
 { "login": "aprovame", "password": "aprovame" }
@@ -191,8 +184,7 @@ Resposta:
 { "access_token": "<jwt>", "expiresIn": 60 }
 ```
 
-2. No Swagger, clique em **Authorize**, selecione **BearerAuth** e cole o token.
-3. Todas as rotas (exceto `/integrations/auth`) exigem **JWT válido** + **escopos**.
+2. Em **Authorize** (Swagger), selecione **BearerAuth** e cole o token.
 
 ## Recursos da API
 
@@ -229,7 +221,7 @@ Resposta:
 
 * `POST /integrations/payable/batch` *(escopos: `assignor:write`, `payable:write`)*
 
-Payload (máx. **10.000** itens):
+Payload (máx. **10.000**):
 
 ```json
 {
@@ -237,67 +229,28 @@ Payload (máx. **10.000** itens):
   "items": [
     {
       "notifyEmail": "user1@example.com",
-      "assignor": {
-        "id": "7b6b1a24-7b9f-4f1c-91b1-9b6c3f7c5d10",
-        "document": "12345678901",
-        "email": "cedente@example.com",
-        "phone": "+5511999999999",
-        "name": "Empresa XYZ Ltda"
-      },
-      "payable": {
-        "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
-        "value": 123.45,
-        "emissionDate": "2025-09-02T00:33:41.202Z"
-      }
+      "assignor": { "id": "uuid", "document": "12345678901", "email": "cedente@example.com", "phone": "+5511999999999", "name": "Empresa XYZ Ltda" },
+      "payable": { "id": "uuid", "value": 123.45, "emissionDate": "2025-09-02T00:33:41.202Z" }
     }
   ]
 }
 ```
 
-Resposta:
-
-```json
-{ "jobId": "123" }
-```
-
 **Status do job**
 
-* `GET /integrations/payable/batch/:jobId/status` *(escopos: `assignor:read`, `payable:read`)*
+* `GET /integrations/payable/batch/:jobId/status`
 
-Exemplo de resposta:
+**DLQ**
 
-```json
-{
-  "id": "123",
-  "state": "completed",
-  "progress": 100,
-  "returnvalue": { "okCount": 1, "failCount": 0, "dlqCount": 0, "attemptsPerItem": [1] },
-  "failedReason": null,
-  "attemptsMade": 0,
-  "finishedOn": 1725300000000,
-  "processedOn": 1725299999000
-}
-```
+* `GET /integrations/payable/batch/dlq?limit=50`
 
-**DLQ (dead-letter queue)**
+**Retentativas (Nível 8)**
 
-* `GET /integrations/payable/batch/dlq?limit=50` *(escopos: `assignor:read`, `payable:read`)*
-  Retorna itens que estouraram o número de retentativas e foram movidos para a fila `payable-batch-dlq`.
-
-**Comportamento de retentativas (Nível 8)**
-
-* Retentativas por item com **backoff exponencial** configurável:
-
-  * `BATCH_MAX_ATTEMPTS` (padrão: 3)
-  * `BATCH_BACKOFF_MS` (padrão: 2000ms)
-* Ao final do job, um **e-mail de resumo** é enviado para `notifyEmail` do lote (via Mailhog no ambiente local).
-* Cada item pode ter `notifyEmail` próprio, mas o resumo final vai para o e-mail do lote.
+* Backoff exponencial com jitter via `BATCH_MAX_ATTEMPTS` e `BATCH_BACKOFF_MS`.
 
 ## Validações e formato de erros
 
-* Validação de UUIDs, tamanhos, unicidade (`assignor.document`, `assignor.email`).
-* `POST /integrations/payable` exige `assignorId` válido.
-* Formato de erro:
+Erro padrão:
 
 ```json
 {
@@ -307,55 +260,88 @@ Exemplo de resposta:
 }
 ```
 
-* `401` token ausente/expirado/inválido, `403` escopo insuficiente.
-
 ## Front-end (estado atual)
 
-* **Nível 1/2**: formulário de criação de pagável (Zod) integrado na API.
-* Configurável via `VITE_API_URL`.
-* Próximos níveis: listagem/edição/exclusão e autenticação no front.
+* Nível 1/2: criação de pagável (Zod) integrado na API.
+* `VITE_API_URL` define a API.
 
-## Deploy (Nível 9 — Cloud / ECS + ECR)
+## Deploy (Nível 9/10 — Cloud • ECS/ECR • IaC Terraform)
 
-Este repositório inclui **pipeline de deploy** para AWS **ECS** com imagens publicadas no **ECR**.
+Este repo inclui **CD** para AWS **ECS** com imagens no **ECR**, e **IaC com Terraform** para provisionar VPC, ALB, ECS, ECR, EFS, SSM e OIDC (GitHub Actions).
 
 ### Fluxo do pipeline
 
-* Workflow: `.github/workflows/CD - ECS.yml`
-* Dispara em `push` no branch **main**.
-* Passos principais:
+Workflow: `.github/workflows/cd-ecs.yml`
+Dispara em `push` no branch **main**.
 
-  1. Build & push da imagem **API** (`apps/api/Dockerfile`) para o **ECR**.
-  2. Build & push da imagem **Web** (`apps/web/Dockerfile`, `target: prod` com `build-arg VITE_API_URL`) para o **ECR**.
-  3. `envsubst` nos templates `infra/ecs/taskdef-*.json` → gera `taskdef-*.json`.
-  4. Render de task definition com a imagem do commit.
-  5. Deploy para os serviços ECS (`api` e `web`) no cluster informado.
+1. **Build & push** da imagem **API** (`apps/api/Dockerfile`) no ECR com tags `:${{ github.sha }}` e `:latest`.
+2. **Build & push** da imagem **Web** (`apps/web/Dockerfile`, target `prod`) no ECR com `build-arg VITE_API_URL`.
+3. **Terraform Apply**: atualiza as **task definitions** com as tags das imagens (`TF_VAR_api_image_tag` e `TF_VAR_web_image_tag`) e força o deploy dos serviços ECS.
 
-> Observação: a imagem da **API** roda `prisma migrate deploy` e `seed` no start (quando variáveis estiverem presentes), assim o banco é criado/atualizado automaticamente.
+> Obs.: Os templates `infra/ecs/taskdef-*.json` foram **substituídos** por task definitions gerenciadas no **Terraform**.
 
-### Secrets esperadas
+### Secrets esperadas (CD)
 
-Crie em **Settings → Secrets and variables → Actions**:
+Configure em **Settings → Secrets and variables → Actions**:
 
-* `AWS_REGION` • ex: `us-east-1`
-* `AWS_ACCOUNT_ID` • ex: `123456789012`
-* `ECR_REPO_API` • ex: `bankme-api`
-* `ECR_REPO_WEB` • ex: `bankme-web`
-* `ECS_CLUSTER` • ex: `bankme-cluster`
-* `ECS_SERVICE_API` • ex: `bankme-api-svc`
-* `ECS_SERVICE_WEB` • ex: `bankme-web-svc`
-* `ECS_TASK_EXECUTION_ROLE_ARN` • ex: `arn:aws:iam::123456789012:role/ecsTaskExecutionRole`
-* `ECS_TASK_ROLE_ARN` • ex: `arn:aws:iam::123456789012:role/bankmeAppTaskRole`
-* `SSM_JWT_SECRET_ARN` • ex: `arn:aws:ssm:us-east-1:123456789012:parameter/bankme/JWT_SECRET`
-* `REDIS_HOST` • ex: endpoint do ElastiCache (ou Redis gerenciado)
-* `MAIL_HOST` • ex: `email-smtp.us-east-1.amazonaws.com` (ou serviço SMTP)
-* `VITE_API_URL` • URL pública da API (usada no build da Web)
+* `AWS_REGION`
+* `AWS_ACCOUNT_ID`
+* `AWS_ROLE_TO_ASSUME` *(ARN da Role OIDC criada pelo Terraform)*
+* `ECR_REPO_API` *(nome, ex.: `bankme-api`)*
+* `ECR_REPO_WEB` *(nome, ex.: `bankme-web`)*
+* `VITE_API_URL` *(ex.: `http://<alb_dns_name>/api` quando a infra estiver criada)*
 
-### Task definitions (ECS)
+> Outros valores (cluster, serviços, roles, EFS, SSM etc.) são **geridos pelo Terraform**.
 
-* Templates em `infra/ecs/taskdef-api.json` e `infra/ecs/taskdef-web.json`.
-* O workflow faz `envsubst` nesses arquivos, inserindo ARNs/hosts/secrets.
-* Configure seus serviços/cluster/roles na AWS para casar com esses nomes/ARNs.
+### Infra as Code (Terraform)
+
+Pasta: `infra/terraform/`
+Principais recursos: **VPC**, **Subnets públicas/privadas + NAT**, **ALB**, **ECS Fargate (API/Web)**, **ECR**, **EFS** (persistência SQLite), **SSM** (secrets), **ElastiCache/Redis opcional**, **IAM OIDC** (GitHub Actions).
+
+Validação local (sem tocar cloud):
+
+```bash
+pnpm tf:init:local && pnpm tf:fmt && pnpm tf:validate
+```
+
+Provisionamento completo (quando conectado à AWS):
+
+```bash
+pnpm tf:init
+pnpm tf:apply
+```
+
+Atualizar task defs com a tag do commit localmente:
+
+```bash
+pnpm tf:apply:images   # usa git rev-parse HEAD nas vars api_image_tag/web_image_tag
+```
+
+### Bootstrap único da AWS
+
+Antes do primeiro pipeline “valendo”, rode **uma vez** (local/CloudShell):
+
+1. Criar OIDC/Role do GitHub e repositórios ECR (mínimo):
+
+```bash
+pnpm tf:init
+pnpm tf:apply:bootstrap
+```
+
+2. (Opcional) Criar **toda a infra**:
+
+```bash
+pnpm tf:apply
+```
+
+3. Com os **outputs** do Terraform, preencha os secrets do CD (acima) e faça um push na `main`.
+
+### Notas de produção
+
+* **EFS** armazena o SQLite em `/desafio-bankme/api` (Access Point UID/GID `1000`).
+* **ALB** roteia `/api*` para a API e demais paths para a Web.
+* **HTTPS**: adicionar `certificate_arn` no Terraform para listener 443 e configurar Route53.
+* **Custos**: NAT Gateways geram custo fixo; ajuste para ambientes de dev.
 
 ## Checklist dos níveis
 
@@ -370,6 +356,7 @@ Crie em **Settings → Secrets and variables → Actions**:
 * [x] **Nível 7 – Lotes (BullMQ + Redis + Mailhog)**
 * [x] **Nível 8 – Retentativas + DLQ + Status de job**
 * [x] **Nível 9 – Cloud (pipeline ECS/ECR via GitHub Actions)**
+* [x] **Nível 10 – IaC (Terraform: VPC, ALB, ECS, ECR, EFS, SSM, OIDC)**
 
 ### Front-end
 
@@ -400,11 +387,25 @@ pnpm -C apps/web dev
 pnpm -C apps/web build
 ```
 
-Infra:
+Docker/Infra local:
 
 ```bash
 pnpm compose:up
 pnpm compose:down
 pnpm compose:build:nocache
 pnpm compose:restart
+```
+
+Terraform:
+
+```bash
+pnpm tf:init
+pnpm tf:init:local
+pnpm tf:fmt
+pnpm tf:validate
+pnpm tf:plan
+pnpm tf:apply
+pnpm tf:destroy
+pnpm tf:apply:bootstrap
+pnpm tf:apply:images
 ```
