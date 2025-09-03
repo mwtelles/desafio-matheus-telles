@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { PrismaService } from '../prisma/prisma.service'
 import { Prisma } from '@prisma/client';
 import { CreatePayableDto } from './dto/create-payable.dto'
@@ -11,15 +11,22 @@ export class PayablesService {
 
   async create(data: CreatePayableDto) {
     const a = await this.prisma.assignor.findUnique({ where: { id: data.assignorId } })
-    if (!a) throw new BadRequestException({ errors: [{ field: 'assignorId', code: 'exists', message: 'assignor not found' }]})
-    return await this.prisma.payable.create({
-      data: {
-        id: data.id,
-        value: new Decimal(data.value),
-        emissionDate: new Date(data.emissionDate),
-        assignorId: data.assignorId
-      }
-    })
+    if (!a) {
+      throw new BadRequestException({ errors: [{ field: 'assignorId', code: 'exists', message: 'assignor not found' }]})
+    }
+    try {
+      return await this.prisma.payable.create({
+        data: {
+          id: data.id,
+          value: new Decimal(data.value),
+          emissionDate: new Date(data.emissionDate),
+          assignorId: data.assignorId,
+        },
+      })
+    } catch (e: any) {
+      if (e.code === 'P2002') throw new ConflictException('restrição de unicidade')
+      throw e
+    }
   }
 
   async findById(id: string) {
@@ -34,13 +41,16 @@ export class PayablesService {
     if (data.emissionDate) payload.emissionDate = new Date(data.emissionDate)
     if (data.assignorId) {
       const a = await this.prisma.assignor.findUnique({ where: { id: data.assignorId } })
-      if (!a) throw new BadRequestException({ errors: [{ field: 'assignorId', code: 'exists', message: 'assignor not found' }]})
+      if (!a) {
+        throw new BadRequestException({ errors: [{ field: 'assignorId', code: 'exists', message: 'assignor not found' }]})
+      }
       payload.assignorId = data.assignorId
     }
     try {
       return await this.prisma.payable.update({ where: { id }, data: payload })
     } catch (e: any) {
       if (e.code === 'P2025') throw new NotFoundException()
+      if (e.code === 'P2002') throw new ConflictException('restrição de unicidade')
       throw e
     }
   }

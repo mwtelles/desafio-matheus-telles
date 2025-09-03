@@ -42,4 +42,9 @@ export class BatchService {
       timestamp: j.timestamp,
     }))
   }
+
+  async onModuleDestroy() {
+    await this.queue.close();
+    await this.dlq.close();
+  }
 }
