@@ -22,6 +22,20 @@ export class AssignorsService {
     return a
   }
 
+  async findMany(q?: string) {
+    const where = q
+      ? {
+          OR: [
+            { id: { contains: q, mode: 'insensitive' } },
+            { name: { contains: q, mode: 'insensitive' } },
+            { document: { contains: q, mode: 'insensitive' } },
+            { email: { contains: q, mode: 'insensitive' } },
+          ],
+        }
+      : undefined
+    return this.prisma.assignor.findMany({ where, orderBy: { name: 'asc' } })
+  }
+
   async update(id: string, data: UpdateAssignorDto) {
     try {
       return await this.prisma.assignor.update({ where: { id }, data })

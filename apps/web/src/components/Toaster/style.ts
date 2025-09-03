@@ -1,5 +1,6 @@
 import styled, { keyframes } from 'styled-components'
 import { motion } from 'framer-motion'
+import { X, Check, InfoOctagon } from "@untitledui/icons";
 
 const colorFor = (theme: any, t: string) => {
   if (t === 'success') return theme.colors?.success ?? '#22c55e'
@@ -40,8 +41,6 @@ export const Icon = styled.div<{ $type: string }>`
   place-items: center;
   font-weight: 900;
   border-radius: 6px;
-  border: 1px solid ${({ theme }) => theme.colors.border};
-  background: ${({ theme }) => theme.colors.input};
   color: ${({ theme, $type }) => colorFor(theme, $type)};
   margin-top: 2px;
 `
@@ -85,3 +84,12 @@ export const Progress = styled.div<{ $type: string }>`
   animation-name: ${progress};
   animation-timing-function: linear;
 `
+
+export const CloseIcon = styled(X)`
+`;
+
+export const CheckIcon = styled(Check)`
+`;
+
+export const InfoIcon = styled(InfoOctagon)`
+`;

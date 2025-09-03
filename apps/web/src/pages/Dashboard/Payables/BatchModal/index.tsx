@@ -2,24 +2,29 @@ import React, { useState } from 'react'
 import Modal from '../../../../components/Modal'
 import * as S from '../../style'
 import { useNotify } from '../../../../contexts/Notify'
-import { useNavigate } from '@tanstack/react-router'
 import { submitBatch } from '../../../../services/batch'
 
-const BatchImportModal: React.FC = () => {
+type Props = {
+  open: boolean
+  onClose: () => void
+  onSubmitted?: () => void
+}
+
+const BatchImportModal: React.FC<Props> = ({ open, onClose, onSubmitted }) => {
   const [text, setText] = useState('')
   const [isSubmitting, setSubmitting] = useState(false)
   const notify = useNotify()
-  const navigate = useNavigate()
-  const onClose = () => navigate({ to: '/dashboard', replace: true })
 
   const onSubmit = async () => {
     try {
       setSubmitting(true)
       const payload = JSON.parse(text)
-      const res = await submitBatch(payload)
+      await submitBatch(payload)
       notify.success('Lote enviado para processamento.', 'Pagáveis')
+      onSubmitted?.()
+      setText('')
       onClose()
-    } catch (e: any) {
+    } catch {
       notify.error('JSON inválido ou erro ao enviar lote.', 'Importação')
     } finally {
       setSubmitting(false)
@@ -27,10 +32,12 @@ const BatchImportModal: React.FC = () => {
   }
 
   return (
-    <Modal open onClose={onClose} title="Importar pagáveis em lote" width={720} footer={
+    <Modal open={open} onClose={onClose} title="Importar pagáveis em lote" width={720} footer={
       <>
         <S.Secondary onClick={onClose}>Cancelar</S.Secondary>
-        <S.Button onClick={onSubmit} disabled={isSubmitting || !text.trim()}>{isSubmitting ? 'Enviando…' : 'Enviar'}</S.Button>
+        <S.Button onClick={onSubmit} disabled={isSubmitting || !text.trim()}>
+          {isSubmitting ? 'Enviando…' : 'Enviar'}
+        </S.Button>
       </>
     }>
       <S.Form>

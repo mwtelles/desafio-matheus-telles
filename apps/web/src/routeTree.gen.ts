@@ -11,9 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as DashboardRouteImport } from './routes/dashboard'
-import { Route as DashboardIndexRouteImport } from './routes/dashboard.index'
-import { Route as DashboardPayablesNewRouteImport } from './routes/dashboard.payables.new'
-import { Route as DashboardPayablesBatchRouteImport } from './routes/dashboard.payables.batch'
+import { Route as AssignorsRouteImport } from './routes/assignors'
 
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
@@ -25,68 +23,39 @@ const DashboardRoute = DashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DashboardIndexRoute = DashboardIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => DashboardRoute,
-} as any)
-const DashboardPayablesNewRoute = DashboardPayablesNewRouteImport.update({
-  id: '/payables/new',
-  path: '/payables/new',
-  getParentRoute: () => DashboardRoute,
-} as any)
-const DashboardPayablesBatchRoute = DashboardPayablesBatchRouteImport.update({
-  id: '/payables/batch',
-  path: '/payables/batch',
-  getParentRoute: () => DashboardRoute,
+const AssignorsRoute = AssignorsRouteImport.update({
+  id: '/assignors',
+  path: '/assignors',
+  getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/dashboard': typeof DashboardRouteWithChildren
+  '/assignors': typeof AssignorsRoute
+  '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
-  '/dashboard/': typeof DashboardIndexRoute
-  '/dashboard/payables/batch': typeof DashboardPayablesBatchRoute
-  '/dashboard/payables/new': typeof DashboardPayablesNewRoute
 }
 export interface FileRoutesByTo {
+  '/assignors': typeof AssignorsRoute
+  '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
-  '/dashboard': typeof DashboardIndexRoute
-  '/dashboard/payables/batch': typeof DashboardPayablesBatchRoute
-  '/dashboard/payables/new': typeof DashboardPayablesNewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/dashboard': typeof DashboardRouteWithChildren
+  '/assignors': typeof AssignorsRoute
+  '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
-  '/dashboard/': typeof DashboardIndexRoute
-  '/dashboard/payables/batch': typeof DashboardPayablesBatchRoute
-  '/dashboard/payables/new': typeof DashboardPayablesNewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths:
-    | '/dashboard'
-    | '/login'
-    | '/dashboard/'
-    | '/dashboard/payables/batch'
-    | '/dashboard/payables/new'
+  fullPaths: '/assignors' | '/dashboard' | '/login'
   fileRoutesByTo: FileRoutesByTo
-  to:
-    | '/login'
-    | '/dashboard'
-    | '/dashboard/payables/batch'
-    | '/dashboard/payables/new'
-  id:
-    | '__root__'
-    | '/dashboard'
-    | '/login'
-    | '/dashboard/'
-    | '/dashboard/payables/batch'
-    | '/dashboard/payables/new'
+  to: '/assignors' | '/dashboard' | '/login'
+  id: '__root__' | '/assignors' | '/dashboard' | '/login'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  DashboardRoute: typeof DashboardRouteWithChildren
+  AssignorsRoute: typeof AssignorsRoute
+  DashboardRoute: typeof DashboardRoute
   LoginRoute: typeof LoginRoute
 }
 
@@ -106,48 +75,19 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/dashboard/': {
-      id: '/dashboard/'
-      path: '/'
-      fullPath: '/dashboard/'
-      preLoaderRoute: typeof DashboardIndexRouteImport
-      parentRoute: typeof DashboardRoute
-    }
-    '/dashboard/payables/new': {
-      id: '/dashboard/payables/new'
-      path: '/payables/new'
-      fullPath: '/dashboard/payables/new'
-      preLoaderRoute: typeof DashboardPayablesNewRouteImport
-      parentRoute: typeof DashboardRoute
-    }
-    '/dashboard/payables/batch': {
-      id: '/dashboard/payables/batch'
-      path: '/payables/batch'
-      fullPath: '/dashboard/payables/batch'
-      preLoaderRoute: typeof DashboardPayablesBatchRouteImport
-      parentRoute: typeof DashboardRoute
+    '/assignors': {
+      id: '/assignors'
+      path: '/assignors'
+      fullPath: '/assignors'
+      preLoaderRoute: typeof AssignorsRouteImport
+      parentRoute: typeof rootRouteImport
     }
   }
 }
 
-interface DashboardRouteChildren {
-  DashboardIndexRoute: typeof DashboardIndexRoute
-  DashboardPayablesBatchRoute: typeof DashboardPayablesBatchRoute
-  DashboardPayablesNewRoute: typeof DashboardPayablesNewRoute
-}
-
-const DashboardRouteChildren: DashboardRouteChildren = {
-  DashboardIndexRoute: DashboardIndexRoute,
-  DashboardPayablesBatchRoute: DashboardPayablesBatchRoute,
-  DashboardPayablesNewRoute: DashboardPayablesNewRoute,
-}
-
-const DashboardRouteWithChildren = DashboardRoute._addFileChildren(
-  DashboardRouteChildren,
-)
-
 const rootRouteChildren: RootRouteChildren = {
-  DashboardRoute: DashboardRouteWithChildren,
+  AssignorsRoute: AssignorsRoute,
+  DashboardRoute: DashboardRoute,
   LoginRoute: LoginRoute,
 }
 export const routeTree = rootRouteImport

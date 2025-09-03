@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import DashboardPage from '../pages/Dashboard'
 import DashboardLayout from '../layout/DashboardLayout'
 
@@ -9,7 +9,6 @@ export const Route = createFileRoute('/dashboard')({
   component: () => (
     <DashboardLayout>
       <DashboardPage />
-      <Outlet />
     </DashboardLayout>
   ),
 })

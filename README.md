@@ -1,6 +1,7 @@
 # Desafio Bankme — Monorepo
 
 > API (NestJS + Prisma + SQLite) • Web (Vite + React) • Docker (API/Web/Redis/Mailhog) • Testes (unit + e2e) • Auth JWT (60s) • Permissões por escopo • **Batch assíncrono (BullMQ)** • **Retentativas + DLQ + Notificação por e-mail** • **CD (ECS/ECR) via GitHub Actions** • **IaC (Terraform) — VPC, ALB, ECS, ECR, EFS, SSM, OIDC**
+> **Front sem framework de UI:** componentes e estilos **feitos à mão** (toaster, tabela, badge de UUID etc.), sem Bootstrap/MUI/Tailwind e sem bibliotecas de componentes.
 
 ## Índice
 
@@ -20,7 +21,12 @@
   * [Criação integrada](#criação-integrada)
   * [Batch (Nível 7/8)](#batch-nível-78)
 * [Validações e formato de erros](#validações-e-formato-de-erros)
-* [Front-end (estado atual)](#front-end-estado-atual)
+* [Front-end](#front-end)
+
+  * [Tecnologias e decisão de não usar framework de UI](#tecnologias-e-decisão-de-não-usar-framework-de-ui)
+  * [Páginas e fluxos implementados](#páginas-e-fluxos-implementados)
+  * [Componentes feitos à mão](#componentes-feitos-à-mão)
+  * [Acessibilidade](#acessibilidade)
 * [Deploy (Nível 9/10 — Cloud • ECS/ECR • IaC Terraform)](#deploy-nível-910--cloud--ecsecr--iac-terraform)
 
   * [Fluxo do pipeline](#fluxo-do-pipeline)
@@ -153,22 +159,31 @@ Acessos:
 
 ## Testes
 
-Unitários:
+Unitários (API):
 
 ```bash
 pnpm -C apps/api test
 ```
 
-E2E:
+E2E (API):
 
 ```bash
 pnpm -C apps/api test:e2e
+```
+
+Front (unit/integration com Vitest + Testing Library):
+
+```bash
+pnpm -C apps/web test
+# ou:
+pnpm -C apps/web test:watch
 ```
 
 Observações:
 
 * E2E usa `DATABASE_URL=file:./test.db`.
 * `JWT_SECRET` é injetado nos testes.
+* No front, testamos comportamento e acessibilidade dos componentes (foco, ARIA, roles).
 
 ## Swagger / Autenticação
 
@@ -229,8 +244,18 @@ Payload (máx. **10.000**):
   "items": [
     {
       "notifyEmail": "user1@example.com",
-      "assignor": { "id": "uuid", "document": "12345678901", "email": "cedente@example.com", "phone": "+5511999999999", "name": "Empresa XYZ Ltda" },
-      "payable": { "id": "uuid", "value": 123.45, "emissionDate": "2025-09-02T00:33:41.202Z" }
+      "assignor": {
+        "id": "uuid",
+        "document": "12345678901",
+        "email": "cedente@example.com",
+        "phone": "+5511999999999",
+        "name": "Empresa XYZ Ltda"
+      },
+      "payable": {
+        "id": "uuid",
+        "value": 123.45,
+        "emissionDate": "2025-09-02T00:33:41.202Z"
+      }
     }
   ]
 }
@@ -260,10 +285,40 @@ Erro padrão:
 }
 ```
 
-## Front-end (estado atual)
+## Front-end
 
-* Nível 1/2: criação de pagável (Zod) integrado na API.
-* `VITE_API_URL` define a API.
+### Tecnologias e decisão de não usar framework de UI
+
+* **Vite + React**.
+* **Sem framework de UI** (sem Bootstrap, MUI, Tailwind, Chakra, etc.).
+  **Todos os componentes e estilos foram feitos à mão**, com CSS-in-JS no escopo do projeto e utilitários leves.
+* Testes: **Vitest + @testing-library/react + user-event**.
+
+### Páginas e fluxos implementados
+
+* **Login**: autentica via `POST /integrations/auth`, guarda o token e usa em `Authorization: Bearer`.
+
+  * **Tratamento de expiração (60s)**: interceptação de 401 → feedback de sessão expirada e redirecionamento ao login.
+* **Recebíveis (Payables)**:
+
+  * **Listar** com paginação, ordenação por colunas e “Linhas por página”.
+  * **Ver detalhes** (carrega por ID).
+  * **Criar / Editar** (validação, estados de loading/erro).
+  * **Excluir** com confirmação.
+* **Feedbacks** de sucesso/erro via Toaster.
+
+### Componentes feitos à mão
+
+* **Table**: ordenável, com **skeleton**, **estado vazio**, **paginações**, alinhamento por coluna, navegação por teclado/ARIA.
+* **Toaster**: ícones por tipo (success/error/info/warning), fechamento por clique e botão, **progress** opcional por duração.
+* **UUIDBadge**: exibe valor, botão **Copiar** com fallback de status **Copiado** e opção **Gerar novo** (callback externo).
+* Inputs, botões e helpers foram ajustados pontualmente para acessibilidade e consistência visual.
+
+### Acessibilidade
+
+* Uso de `role`, `aria-label`, `aria-sort`, `aria-hidden` coerentes.
+* Componentes interativos com foco e área de clique adequada.
+* Testes cobrem renderização, estados e interações com leitores (`getByRole`, `getByText`, etc.).
 
 ## Deploy (Nível 9/10 — Cloud • ECS/ECR • IaC Terraform)
 
@@ -271,14 +326,13 @@ Este repo inclui **CD** para AWS **ECS** com imagens no **ECR**, e **IaC com Ter
 
 ### Fluxo do pipeline
 
-Workflow: `.github/workflows/cd-ecs.yml`
-Dispara em `push` no branch **main**.
+Workflow: `.github/workflows/cd-ecs.yml` (push na **main**)
 
 1. **Build & push** da imagem **API** (`apps/api/Dockerfile`) no ECR com tags `:${{ github.sha }}` e `:latest`.
 2. **Build & push** da imagem **Web** (`apps/web/Dockerfile`, target `prod`) no ECR com `build-arg VITE_API_URL`.
-3. **Terraform Apply**: atualiza as **task definitions** com as tags das imagens (`TF_VAR_api_image_tag` e `TF_VAR_web_image_tag`) e força o deploy dos serviços ECS.
+3. **Terraform Apply**: atualiza as **task definitions** com as tags das imagens (`TF_VAR_api_image_tag` e `TF_VAR_web_image_tag`) e força o deploy.
 
-> Obs.: Os templates `infra/ecs/taskdef-*.json` foram **substituídos** por task definitions gerenciadas no **Terraform**.
+> Os templates `infra/ecs/taskdef-*.json` foram substituídos por task definitions gerenciadas no **Terraform**.
 
 ### Secrets esperadas (CD)
 
@@ -287,11 +341,9 @@ Configure em **Settings → Secrets and variables → Actions**:
 * `AWS_REGION`
 * `AWS_ACCOUNT_ID`
 * `AWS_ROLE_TO_ASSUME` *(ARN da Role OIDC criada pelo Terraform)*
-* `ECR_REPO_API` *(nome, ex.: `bankme-api`)*
-* `ECR_REPO_WEB` *(nome, ex.: `bankme-web`)*
-* `VITE_API_URL` *(ex.: `http://<alb_dns_name>/api` quando a infra estiver criada)*
-
-> Outros valores (cluster, serviços, roles, EFS, SSM etc.) são **geridos pelo Terraform**.
+* `ECR_REPO_API` *(ex.: `bankme-api`)*
+* `ECR_REPO_WEB` *(ex.: `bankme-web`)*
+* `VITE_API_URL` *(ex.: `http://<alb_dns_name>/api`)*
 
 ### Infra as Code (Terraform)
 
@@ -304,43 +356,41 @@ Validação local (sem tocar cloud):
 pnpm tf:init:local && pnpm tf:fmt && pnpm tf:validate
 ```
 
-Provisionamento completo (quando conectado à AWS):
+Provisionamento completo:
 
 ```bash
 pnpm tf:init
 pnpm tf:apply
 ```
 
-Atualizar task defs com a tag do commit localmente:
+Atualizar task defs com a tag do commit:
 
 ```bash
-pnpm tf:apply:images   # usa git rev-parse HEAD nas vars api_image_tag/web_image_tag
+pnpm tf:apply:images
 ```
 
 ### Bootstrap único da AWS
 
-Antes do primeiro pipeline “valendo”, rode **uma vez** (local/CloudShell):
-
-1. Criar OIDC/Role do GitHub e repositórios ECR (mínimo):
+1. Criar OIDC/Role e repositórios ECR:
 
 ```bash
 pnpm tf:init
 pnpm tf:apply:bootstrap
 ```
 
-2. (Opcional) Criar **toda a infra**:
+2. (Opcional) Criar toda a infra:
 
 ```bash
 pnpm tf:apply
 ```
 
-3. Com os **outputs** do Terraform, preencha os secrets do CD (acima) e faça um push na `main`.
+3. Com os **outputs**, preencha os secrets do CD e faça um push na `main`.
 
 ### Notas de produção
 
 * **EFS** armazena o SQLite em `/desafio-bankme/api` (Access Point UID/GID `1000`).
 * **ALB** roteia `/api*` para a API e demais paths para a Web.
-* **HTTPS**: adicionar `certificate_arn` no Terraform para listener 443 e configurar Route53.
+* **HTTPS**: adicionar `certificate_arn` para listener 443 e configurar Route53.
 * **Custos**: NAT Gateways geram custo fixo; ajuste para ambientes de dev.
 
 ## Checklist dos níveis
@@ -362,9 +412,9 @@ pnpm tf:apply
 
 * [x] **Nível 1 – Cadastro**
 * [x] **Nível 2 – Conectar na API**
-* [ ] **Nível 3 – Listagem/Detalhes/Editar/Excluir**
-* [ ] **Nível 4 – Autenticação (token + expiração)**
-* [ ] **Nível 5 – Testes (Front)**
+* [x] **Nível 3 – Listagem/Detalhes/Editar/Excluir**
+* [x] **Nível 4 – Autenticação (token + expiração)**
+* [x] **Nível 5 – Testes (Front)**
 
 ## Scripts úteis
 
@@ -385,6 +435,7 @@ Web:
 ```bash
 pnpm -C apps/web dev
 pnpm -C apps/web build
+pnpm -C apps/web test
 ```
 
 Docker/Infra local:

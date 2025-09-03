@@ -1,13 +1,13 @@
-import React from 'react'
+import React, { ReactElement } from 'react'
 import * as S from './style'
 import { AnimatePresence } from 'framer-motion'
 import { useNotify } from '../../contexts/Notify'
 
-const ICONS: Record<string, string> = {
-  success: '✓',
-  error: '✕',
-  info: 'i',
-  warning: '!',
+const ICONS: Record<string, ReactElement> = {
+  success: <S.CheckIcon />,
+  error: <S.CloseIcon />,
+  info: <S.InfoIcon />,
+  warning: <S.InfoIcon />,
 }
 
 const Toaster: React.FC = () => {
@@ -31,7 +31,16 @@ const Toaster: React.FC = () => {
               {n.message && <S.Message>{n.message}</S.Message>}
               {!n.title && !n.message && <S.Message>Notificação</S.Message>}
             </S.Body>
-            <S.Close onClick={(e) => { e.stopPropagation(); remove(n.id) }}>×</S.Close>
+            <S.Close
+              aria-label="Fechar"
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                remove(n.id);
+              }}
+            >
+              <S.CloseIcon />
+            </S.Close>
             {n.duration && n.duration > 0 && <S.Progress style={{ animationDuration: `${n.duration}ms` }} $type={n.type} />}
           </S.Item>
         ))}

@@ -7,7 +7,10 @@ import { z } from 'zod'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import AssignorCombo from '../../components/AssignorCombo'
-import { Link, useNavigate } from '@tanstack/react-router'
+import NewPayableModal from './Payables/NewModal'
+import BatchImportModal from './Payables/BatchModal'
+import Table, { type Column } from '../../components/Table'
+import DetailsAssignorModal from './Assignors/Modals/DetailsModal'
 
 const editSchema = z.object({
   value: z.number().positive('Valor deve ser maior que 0'),
@@ -23,8 +26,12 @@ const DashboardPage: React.FC = () => {
   const [detailLoading, setDetailLoading] = useState(false)
   const [detail, setDetail] = useState<any | null>(null)
   const [editMode, setEditMode] = useState(false)
+  const [openNew, setOpenNew] = useState(false)
+  const [openBatch, setOpenBatch] = useState(false)
+  const [q, setQ] = useState('')
+  const [density, setDensity] = useState<'comfortable' | 'compact'>('comfortable')
+  const [openAssignorId, setOpenAssignorId] = useState<string | null>(null)
   const notify = useNotify()
-  const navigate = useNavigate()
 
   const load = async () => {
     setLoading(true)
@@ -54,7 +61,8 @@ const DashboardPage: React.FC = () => {
     return () => { active = false }
   }, [openId])
 
-  const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting }, reset } = useForm<EditData>({ resolver: zodResolver(editSchema) })
+  const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting }, reset } =
+    useForm<EditData>({ resolver: zodResolver(editSchema) })
 
   useEffect(() => {
     if (!detail) return
@@ -67,7 +75,11 @@ const DashboardPage: React.FC = () => {
 
   const onSave = async (data: EditData) => {
     if (!openId) return
-    await updatePayable(openId, { value: data.value, emissionDate: data.emissionDate.toISOString(), assignorId: data.assignorId })
+    await updatePayable(openId, {
+      value: data.value,
+      emissionDate: data.emissionDate.toISOString(),
+      assignorId: data.assignorId,
+    })
     notify.success('Pagável atualizado.', 'Pagáveis')
     setEditMode(false)
     await load()
@@ -85,36 +97,102 @@ const DashboardPage: React.FC = () => {
     await load()
   }
 
-  const rows = useMemo(() => items, [items])
+  const columns: Column<PayableListItem>[] = useMemo(() => [
+    { key: 'id', header: 'ID', width: '110px', align: 'center', sortable: true },
+    {
+      key: 'value',
+      header: 'Valor',
+      align: 'right',
+      sortable: true,
+      accessor: (r) => r.value,
+      render: (r) => r.value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
+    },
+    {
+      key: 'emissionDate',
+      header: 'Emissão',
+      sortable: true,
+      accessor: (r) => new Date(r.emissionDate),
+      render: (r) => new Date(r.emissionDate).toLocaleString(),
+    },
+    {
+      key: 'actions',
+      header: '',
+      width: '140px',
+      render: (r) => (
+        <S.LinkLike
+          onClick={(e) => {
+            e.stopPropagation()
+            setOpenId(r.id)
+          }}
+        >
+          Ver detalhes
+        </S.LinkLike>
+      ),
+    },
+  ], [])
+
+  const filteredRows = useMemo(() => {
+    if (!q.trim()) return items
+    const t = q.trim().toLowerCase()
+    return items.filter(it => {
+      const idStr = String((it as any).id ?? '').toLowerCase()
+      const dateStr = new Date((it as any).emissionDate).toLocaleString().toLowerCase()
+      const valueStr = String((it as any).value ?? '').toLowerCase()
+      return idStr.includes(t) || dateStr.includes(t) || valueStr.includes(t)
+    })
+  }, [items, q])
 
   return (
-    <S.Wrapper>
-      <S.Header>
+    <S.Wrapper
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.2 }}
+    >
+      <S.Header
+        initial={{ y: 6, opacity: 0, filter: 'blur(4px)' }}
+        animate={{ y: 0, opacity: 1, filter: 'blur(0px)' }}
+        transition={{ type: 'spring', stiffness: 200, damping: 20 }}
+      >
         <S.Title>Pagáveis</S.Title>
         <S.Actions>
-          <Link to="/dashboard/payables/new"><S.Button>Cadastro individual</S.Button></Link>
-          <Link to="/dashboard/payables/batch"><S.Secondary>Importar em massa</S.Secondary></Link>
+          <S.Button onClick={() => setOpenNew(true)}>Cadastro individual</S.Button>
+          <S.Secondary onClick={() => setOpenBatch(true)}>Importar em massa</S.Secondary>
         </S.Actions>
       </S.Header>
 
-      <S.Table>
-        <thead>
-          <tr><th>ID</th><th>Valor</th><th>Emissão</th><th></th></tr>
-        </thead>
-        <tbody>
-          {rows.map((it) => (
-            <tr key={it.id}>
-              <td>{it.id}</td>
-              <td>{it.value.toLocaleString(undefined, { style: 'currency', currency: 'BRL' })}</td>
-              <td>{new Date(it.emissionDate).toLocaleString()}</td>
-              <td><S.LinkLike onClick={() => setOpenId(it.id)}>Ver detalhes</S.LinkLike></td>
-            </tr>
-          ))}
-          {!loading && rows.length === 0 && (
-            <tr><td colSpan={4}><S.Empty>Nenhum pagável encontrado.</S.Empty></td></tr>
-          )}
-        </tbody>
-      </S.Table>
+      <S.Toolbar
+        initial={{ y: 8, opacity: 0 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ type: 'spring', stiffness: 220, damping: 18, delay: 0.05 }}
+      >
+        <S.SearchInput
+          type="text"
+          placeholder="Buscar por ID, data ou valor"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+      </S.Toolbar>
+
+      <S.TableMotion
+        initial={{ y: 10, opacity: 0, filter: 'blur(6px)' }}
+        animate={{ y: 0, opacity: 1, filter: 'blur(0px)' }}
+        transition={{ type: 'spring', stiffness: 180, damping: 18, delay: 0.08 }}
+      >
+        <Table<PayableListItem>
+          columns={columns}
+          data={filteredRows}
+          isLoading={loading}
+          stickyHeader
+          zebra
+          density={density}
+          initialSort={{ key: 'emissionDate', direction: 'desc' }}
+          pageSize={10}
+          pageSizeOptions={[5, 10, 20, 50]}
+          getRowId={(r) => (r as any).id}
+          onRowClick={(row) => setOpenId((row as any).id)}
+          emptyMessage="Nenhum pagável encontrado."
+        />
+      </S.TableMotion>
 
       <Modal
         open={Boolean(openId)}
@@ -125,7 +203,9 @@ const DashboardPage: React.FC = () => {
           editMode ? (
             <>
               <S.Secondary onClick={() => setEditMode(false)}>Cancelar</S.Secondary>
-              <S.Button onClick={handleSubmit(onSave)} disabled={isSubmitting}>{isSubmitting ? 'Salvando…' : 'Salvar'}</S.Button>
+              <S.Button onClick={handleSubmit(onSave)} disabled={isSubmitting}>
+                {isSubmitting ? 'Salvando…' : 'Salvar'}
+              </S.Button>
             </>
           ) : (
             <>
@@ -139,25 +219,87 @@ const DashboardPage: React.FC = () => {
           <S.Loading>Carregando…</S.Loading>
         ) : editMode ? (
           <S.Form>
-            <S.Label>Valor<S.Input type="number" step="0.01" {...register('value', { valueAsNumber: true })} />{errors.value && <S.Small>{errors.value.message}</S.Small>}</S.Label>
-            <S.Label>Data de Emissão<S.Input type="datetime-local" onChange={(e) => setValue('emissionDate', new Date(e.target.value), { shouldValidate: true })} />{errors.emissionDate && <S.Small>{errors.emissionDate.message as any}</S.Small>}</S.Label>
-            <S.Label>Cedente<AssignorCombo value={watch('assignorId')} onChange={(id) => setValue('assignorId', id, { shouldValidate: true })} />{errors.assignorId && <S.Small>{errors.assignorId.message}</S.Small>}</S.Label>
+            <S.Label>
+              Valor
+              <S.Input type="number" step="0.01" {...register('value', { valueAsNumber: true })} />
+              {errors.value && <S.Small>{errors.value.message}</S.Small>}
+            </S.Label>
+            <S.Label>
+              Data de Emissão
+              <S.Input
+                type="datetime-local"
+                onChange={(e) => setValue('emissionDate', new Date(e.target.value), { shouldValidate: true })}
+              />
+              {errors.emissionDate && <S.Small>{errors.emissionDate.message as any}</S.Small>}
+            </S.Label>
+            <S.Label>
+              Cedente
+              <AssignorCombo
+                value={watch('assignorId')}
+                onChange={(id) => setValue('assignorId', id, { shouldValidate: true })}
+              />
+              {errors.assignorId && <S.Small>{errors.assignorId.message}</S.Small>}
+            </S.Label>
           </S.Form>
         ) : (
           <S.DetailGrid>
-            <S.Row><S.K>ID</S.K><S.V>{detail.id}</S.V></S.Row>
-            <S.Row><S.K>Valor</S.K><S.V>{detail.value.toLocaleString(undefined, { style: 'currency', currency: 'BRL' })}</S.V></S.Row>
-            <S.Row><S.K>Emissão</S.K><S.V>{new Date(detail.emissionDate).toLocaleString()}</S.V></S.Row>
+            <S.Row>
+              <S.K>ID</S.K>
+              <S.V>{detail.id}</S.V>
+            </S.Row>
+            <S.Row>
+              <S.K>Valor</S.K>
+              <S.V>{detail.value.toLocaleString(undefined, { style: 'currency', currency: 'BRL' })}</S.V>
+            </S.Row>
+            <S.Row>
+              <S.K>Emissão</S.K>
+              <S.V>{new Date(detail.emissionDate).toLocaleString()}</S.V>
+            </S.Row>
             {detail.assignor?.id && (
               <>
-                <S.Row><S.K>Cedente ID</S.K><S.V>{detail.assignor.id}</S.V></S.Row>
-                {detail.assignor.name && <S.Row><S.K>Cedente</S.K><S.V>{detail.assignor.name}</S.V></S.Row>}
+                <S.Row>
+                  <S.K>Cedente ID</S.K>
+                  <S.V>
+                    <S.LinkLike onClick={() => { setOpenAssignorId(detail.assignor.id); setOpenId(null) }}>
+                      {detail.assignor.id}
+                    </S.LinkLike>
+                  </S.V>
+                </S.Row>
+                {detail.assignor.name && (
+                  <S.Row>
+                    <S.K>Cedente</S.K>
+                    <S.V>
+                      <S.LinkLike onClick={() => { setOpenAssignorId(detail.assignor.id); setOpenId(null) }}>
+                        {detail.assignor.name}
+                      </S.LinkLike>
+                    </S.V>
+                  </S.Row>
+                )}
               </>
             )}
             <S.SmallMuted>Para mais ações avançadas, acesse as páginas dedicadas.</S.SmallMuted>
           </S.DetailGrid>
         )}
       </Modal>
+
+      <DetailsAssignorModal
+        id={openAssignorId}
+        onClose={() => setOpenAssignorId(null)}
+        onUpdated={() => { void load() }}
+        onDeleted={() => { void load() }}
+      />
+
+      <NewPayableModal
+        open={openNew}
+        onClose={() => setOpenNew(false)}
+        onCreated={() => { void load() }}
+      />
+
+      <BatchImportModal
+        open={openBatch}
+        onClose={() => setOpenBatch(false)}
+        onSubmitted={() => { void load() }}
+      />
     </S.Wrapper>
   )
 }

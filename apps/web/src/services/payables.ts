@@ -19,7 +19,7 @@ export async function getPayable(id: string) {
 }
 
 export async function createPayable(input: { id: string; value: number; emissionDate: string; assignorId: string }) {
-  const body = { payable: { id: input.id, value: input.value, emissionDate: input.emissionDate }, assignor: { id: input.assignorId } }
+  const body = { id: input.id, value: input.value, emissionDate: input.emissionDate, assignorId: input.assignorId }
   const { data } = await http.post<Payable>('/integrations/payable', body)
   return data
 }
