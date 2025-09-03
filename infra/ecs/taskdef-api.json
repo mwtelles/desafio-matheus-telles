@@ -1,0 +1,60 @@
+{
+  "family": "desafio-bankme-api",
+  "requiresCompatibilities": ["FARGATE"],
+  "networkMode": "awsvpc",
+  "cpu": "512",
+  "memory": "1024",
+  "executionRoleArn": "${ECS_TASK_EXECUTION_ROLE_ARN}",
+  "taskRoleArn": "${ECS_TASK_ROLE_ARN}",
+  "containerDefinitions": [
+    {
+      "name": "api",
+      "image": "REPLACED_BY_GITHUB_ACTION",
+      "essential": true,
+      "portMappings": [{ "containerPort": 5029, "protocol": "tcp" }],
+      "environment": [
+        { "name": "PORT", "value": "5029" },
+        { "name": "NODE_ENV", "value": "production" },
+        { "name": "DATABASE_URL", "value": "file:/app/apps/api/prisma/data/dev.db" },
+        { "name": "MAIL_HOST", "value": "${MAIL_HOST}" },
+        { "name": "MAIL_PORT", "value": "587" },
+        { "name": "MAIL_FROM", "value": "no-reply@bankme.local" },
+        { "name": "REDIS_HOST", "value": "${REDIS_HOST}" },
+        { "name": "REDIS_PORT", "value": "6379" },
+        { "name": "BATCH_MAX_ATTEMPTS", "value": "3" },
+        { "name": "BATCH_BACKOFF_MS", "value": "2000" }
+      ],
+      "secrets": [
+        { "name": "JWT_SECRET", "valueFrom": "${SSM_JWT_SECRET_ARN}" }
+      ],
+      "mountPoints": [
+        { "sourceVolume": "api-data", "containerPath": "/app/apps/api/prisma/data", "readOnly": false }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/desafio-bankme/api",
+          "awslogs-region": "${AWS_REGION}",
+          "awslogs-stream-prefix": "ecs"
+        }
+      },
+      "healthCheck": {
+        "command": ["CMD-SHELL", "curl -fsS http://localhost:5029/healthz || exit 1"],
+        "interval": 15,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 10
+      }
+    }
+  ],
+  "volumes": [
+    {
+      "name": "api-data",
+      "efsVolumeConfiguration": {
+        "fileSystemId": "${EFS_FILESYSTEM_ID}",
+        "transitEncryption": "ENABLED",
+        "rootDirectory": "/desafio-bankme/api"
+      }
+    }
+  ]
+}

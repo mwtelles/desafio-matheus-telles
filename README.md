@@ -1,6 +1,6 @@
 # Desafio Bankme — Monorepo
 
-> API (NestJS + Prisma + SQLite) • Web (Vite + React) • Docker (API/Web/Redis/Mailhog) • Testes (unit + e2e) • Auth JWT (60s) • Permissões por escopo • **Batch assíncrono (BullMQ)** • **Retentativas + DLQ + Notificação por e-mail**
+> API (NestJS + Prisma + SQLite) • Web (Vite + React) • Docker (API/Web/Redis/Mailhog) • Testes (unit + e2e) • Auth JWT (60s) • Permissões por escopo • **Batch assíncrono (BullMQ)** • **Retentativas + DLQ + Notificação por e-mail** • **CD (ECS/ECR) via GitHub Actions**
 
 ## Índice
 
@@ -20,6 +20,11 @@
   - [Batch (Nível 7/8)](#batch-nível-78)
 - [Validações e formato de erros](#validações-e-formato-de-erros)
 - [Front-end (estado atual)](#front-end-estado-atual)
+- [Deploy (Nível 9 — Cloud / ECS + ECR)](#deploy-nível-9--cloud--ecs--ecr)
+  - [Fluxo do pipeline](#fluxo-do-pipeline)
+  - [Secrets esperadas](#secrets-esperadas)
+  - [Task definitions (ECS)](#task-definitions-ecs)
+  - [Notas de produção](#notas-de-produção)
 - [Checklist dos níveis](#checklist-dos-níveis)
 - [Scripts úteis](#scripts-úteis)
 - [Notas técnicas e decisões](#notas-técnicas-e-decisões)
@@ -28,20 +33,24 @@
 
 ```
 apps/
-api/                  # NestJS + Prisma
+api/                # NestJS + Prisma
 src/
 prisma/
-data/               # banco SQLite (dev local)
+data/           # banco SQLite (dev local)
 Dockerfile
-web/                  # Vite + React
+web/                # Vite + React
 src/
 Dockerfile
 infra/
 docker/
 docker-compose.yml  # orquestração local (api, web, redis, mailhog)
+ecs/
+taskdef-api.json    # template ECS (envsubst)
+taskdef-web.json    # template ECS (envsubst)
 .github/
+workflows/            # CI/CD
 assets/
-```
+````
 
 ## Requisitos
 
@@ -89,7 +98,6 @@ ADMIN_SCOPES=assignor:read,assignor:write,payable:read,payable:write,users:read,
 > * Volume: `api_data:/app/apps/api/prisma/data`
 > * `DATABASE_URL=file:/app/apps/api/prisma/data/dev.db`
 
-
 ## Como rodar (Docker)
 
 ```bash
@@ -98,9 +106,9 @@ pnpm compose:up
 
 Acessos:
 
-* API: [http://localhost:5029](http://localhost:5029)  (Swagger em **/docs**)
+* API: [http://localhost:5029](http://localhost:5029) (Swagger em **/docs**)
 * Web: [http://localhost:8080](http://localhost:8080)
-* Mailhog: [http://localhost:8025](http://localhost:8025)  (captura os e-mails de notificação)
+* Mailhog: [http://localhost:8025](http://localhost:8025) (captura os e-mails de notificação)
 * Redis: `localhost:6379`
 
 Notas:
@@ -274,8 +282,7 @@ Exemplo de resposta:
 **DLQ (dead-letter queue)**
 
 * `GET /integrations/payable/batch/dlq?limit=50` *(escopos: `assignor:read`, `payable:read`)*
-
-Retorna itens que estouraram o número de retentativas e foram movidos para a fila `payable-batch-dlq`.
+  Retorna itens que estouraram o número de retentativas e foram movidos para a fila `payable-batch-dlq`.
 
 **Comportamento de retentativas (Nível 8)**
 
@@ -308,6 +315,48 @@ Retorna itens que estouraram o número de retentativas e foram movidos para a fi
 * Configurável via `VITE_API_URL`.
 * Próximos níveis: listagem/edição/exclusão e autenticação no front.
 
+## Deploy (Nível 9 — Cloud / ECS + ECR)
+
+Este repositório inclui **pipeline de deploy** para AWS **ECS** com imagens publicadas no **ECR**.
+
+### Fluxo do pipeline
+
+* Workflow: `.github/workflows/CD - ECS.yml`
+* Dispara em `push` no branch **main**.
+* Passos principais:
+
+  1. Build & push da imagem **API** (`apps/api/Dockerfile`) para o **ECR**.
+  2. Build & push da imagem **Web** (`apps/web/Dockerfile`, `target: prod` com `build-arg VITE_API_URL`) para o **ECR**.
+  3. `envsubst` nos templates `infra/ecs/taskdef-*.json` → gera `taskdef-*.json`.
+  4. Render de task definition com a imagem do commit.
+  5. Deploy para os serviços ECS (`api` e `web`) no cluster informado.
+
+> Observação: a imagem da **API** roda `prisma migrate deploy` e `seed` no start (quando variáveis estiverem presentes), assim o banco é criado/atualizado automaticamente.
+
+### Secrets esperadas
+
+Crie em **Settings → Secrets and variables → Actions**:
+
+* `AWS_REGION` • ex: `us-east-1`
+* `AWS_ACCOUNT_ID` • ex: `123456789012`
+* `ECR_REPO_API` • ex: `bankme-api`
+* `ECR_REPO_WEB` • ex: `bankme-web`
+* `ECS_CLUSTER` • ex: `bankme-cluster`
+* `ECS_SERVICE_API` • ex: `bankme-api-svc`
+* `ECS_SERVICE_WEB` • ex: `bankme-web-svc`
+* `ECS_TASK_EXECUTION_ROLE_ARN` • ex: `arn:aws:iam::123456789012:role/ecsTaskExecutionRole`
+* `ECS_TASK_ROLE_ARN` • ex: `arn:aws:iam::123456789012:role/bankmeAppTaskRole`
+* `SSM_JWT_SECRET_ARN` • ex: `arn:aws:ssm:us-east-1:123456789012:parameter/bankme/JWT_SECRET`
+* `REDIS_HOST` • ex: endpoint do ElastiCache (ou Redis gerenciado)
+* `MAIL_HOST` • ex: `email-smtp.us-east-1.amazonaws.com` (ou serviço SMTP)
+* `VITE_API_URL` • URL pública da API (usada no build da Web)
+
+### Task definitions (ECS)
+
+* Templates em `infra/ecs/taskdef-api.json` e `infra/ecs/taskdef-web.json`.
+* O workflow faz `envsubst` nesses arquivos, inserindo ARNs/hosts/secrets.
+* Configure seus serviços/cluster/roles na AWS para casar com esses nomes/ARNs.
+
 ## Checklist dos níveis
 
 ### Back-end
@@ -320,6 +369,7 @@ Retorna itens que estouraram o número de retentativas e foram movidos para a fi
 * [x] **Nível 6 – Infra & Doc**
 * [x] **Nível 7 – Lotes (BullMQ + Redis + Mailhog)**
 * [x] **Nível 8 – Retentativas + DLQ + Status de job**
+* [x] **Nível 9 – Cloud (pipeline ECS/ECR via GitHub Actions)**
 
 ### Front-end
 
