@@ -1,0 +1,15 @@
+region        = "sa-east-1"
+name          = "desafio-bankme"
+environment   = "prod"
+github_repo   = "org-or-user/repo-name"
+ecr_repo_api  = "bankme-api"
+ecr_repo_web  = "bankme-web"
+jwt_secret_value = "mude-isto-em-producao"
+mail_host_value  = "smtp.seuprovedor.com"
+mail_port_value  = 587
+mail_from_value  = "no-reply@bankme.local"
+vite_api_url     = "https://SEU-ALB/api"
+create_redis     = true
+redis_node_type  = "cache.t4g.micro"
+api_image_tag    = "latest"
+web_image_tag    = "latest"

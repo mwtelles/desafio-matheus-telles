@@ -5,11 +5,13 @@ services:
     build:
       context: ../../
       dockerfile: apps/api/Dockerfile
+      args:
+        NODE_BASE: public.ecr.aws/docker/library/node:20-bookworm-slim
     environment:
       - PORT=5029
       - NODE_ENV=production
       - JWT_SECRET=dev-secret
-      - DATABASE_URL=file:/app/apps/api/prisma/data/dev.db
+      - DATABASE_URL=file:/repo/apps/api/prisma/data/dev.db
       - ADMIN_LOGIN=aprovame
       - ADMIN_PASSWORD=aprovame
       - ADMIN_SCOPES=assignor:read,assignor:write,payable:read,payable:write,users:read,users:write
@@ -23,7 +25,7 @@ services:
     ports:
       - "5029:5029"
     volumes:
-      - api_data:/app/apps/api/prisma/data
+      - api_data:/repo/apps/api/prisma/data
     depends_on:
       - redis
       - mailhog
@@ -31,7 +33,12 @@ services:
 
   web:
     build:
-      context: ../../apps/web
+      context: ../../
+      dockerfile: apps/web/Dockerfile
+      target: dev
+      args:
+        NODE_IMAGE: public.ecr.aws/docker/library/node:20-alpine
+        NGINX_IMAGE: public.ecr.aws/docker/library/nginx:alpine
     command: ["pnpm","dev","--host","0.0.0.0"]
     ports:
       - "8080:8080"
@@ -48,7 +55,7 @@ services:
     restart: unless-stopped
 
   mailhog:
-    image: mailhog/mailhog
+    image: mailhog/mailhog:latest
     ports:
       - "8025:8025"
     restart: unless-stopped

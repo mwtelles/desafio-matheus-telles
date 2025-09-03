@@ -1,0 +1,13 @@
+output "ecs_cluster_name" { value = aws_ecs_cluster.this.name }
+output "ecs_service_api" { value = aws_ecs_service.api.name }
+output "ecs_service_web" { value = aws_ecs_service.web.name }
+output "ecs_task_execution_role_arn" { value = aws_iam_role.ecs_task_execution.arn }
+output "ecs_task_role_arn" { value = aws_iam_role.ecs_task.arn }
+output "ecr_repo_api_url" { value = aws_ecr_repository.api.repository_url }
+output "ecr_repo_web_url" { value = aws_ecr_repository.web.repository_url }
+output "ssm_jwt_secret_arn" { value = aws_ssm_parameter.jwt_secret.arn }
+output "ssm_mail_host_arn" { value = aws_ssm_parameter.mail_host.arn }
+output "efs_filesystem_id" { value = aws_efs_file_system.api.id }
+output "alb_dns_name" { value = aws_lb.main.dns_name }
+output "redis_endpoint" { value = var.create_redis ? aws_elasticache_replication_group.redis[0].primary_endpoint_address : "" }
+output "github_actions_role_arn" { value = aws_iam_role.github_actions.arn }
