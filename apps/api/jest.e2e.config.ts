@@ -8,6 +8,7 @@ const config: Config = {
   globalSetup: '<rootDir>/tests/e2e/jest-global-setup.ts',
   setupFiles: ['<rootDir>/tests/e2e/jest-set-env.js'],
   testTimeout: 60000,
-  clearMocks: true
+  clearMocks: true,
+  forceExit: true,
 }
 export default config

@@ -7,9 +7,10 @@ import { UsersModule } from './users/users.module'
 import { APP_GUARD } from '@nestjs/core'
 import { JwtAuthGuard } from './auth/jwt-auth.guard'
 import { BatchModule } from './batch/batch.module'
+import { HealthModule } from './health/health.module'
 
 @Module({
-  imports: [AuthModule, UsersModule, IntegrationsModule, AssignorsModule, PayablesModule, BatchModule],
+  imports: [AuthModule, UsersModule, IntegrationsModule, AssignorsModule, PayablesModule, BatchModule, HealthModule],
   providers: [{ provide: APP_GUARD, useExisting: JwtAuthGuard }],
 })
 export class AppModule {}

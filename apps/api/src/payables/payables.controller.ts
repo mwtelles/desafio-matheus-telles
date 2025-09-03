@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common'
-import { ApiBadRequestResponse, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags, ApiBearerAuth } from '@nestjs/swagger'
+import { ApiBadRequestResponse, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags, ApiBearerAuth, ApiConflictResponse } from '@nestjs/swagger'
 import { PayablesService } from './payables.service'
 import { CreatePayableDto } from './dto/create-payable.dto'
 import { UpdatePayableDto } from './dto/update-payable.dto'
@@ -17,6 +17,7 @@ export class PayablesController {
   @Scopes('payable:write')
   @ApiCreatedResponse({ type: PayableEntityDto })
   @ApiBadRequestResponse({ type: ValidationErrorResponseDto })
+  @ApiConflictResponse({ description: 'restrição de unicidade' })
   create(@Body() dto: CreatePayableDto) {
     return this.service.create(dto)
   }

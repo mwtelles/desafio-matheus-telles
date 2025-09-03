@@ -55,4 +55,15 @@ describe('PayablesService', () => {
     prisma.payable.delete.mockRejectedValue({ code: 'P2025' })
     await expect(service.remove('x')).rejects.toBeInstanceOf(NotFoundException)
   })
+
+  it('create duplicate id -> ConflictException', async () => {
+    prisma.assignor.findUnique.mockResolvedValue({ id: 'a' })
+    prisma.payable.create.mockRejectedValue({ code: 'P2002' })
+    await expect(service.create({
+      id: 'dup',
+      value: 10,
+      emissionDate: '2025-09-02T00:00:00.000Z',
+      assignorId: 'a'
+    } as any)).rejects.toMatchObject({ status: 409 })
+  })
 })
