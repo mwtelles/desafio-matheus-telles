@@ -1,32 +1,37 @@
 # Desafio Bankme — Monorepo
 
-> API (NestJS + Prisma + SQLite) • Web (Vite + React) • Docker (API/Web/Redis/Mailhog) • Testes (unit + e2e) • Auth JWT (60s) • Permissões por escopo
+> API (NestJS + Prisma + SQLite) • Web (Vite + React) • Docker (API/Web/Redis/Mailhog) • Testes (unit + e2e) • Auth JWT (60s) • Permissões por escopo • **Batch assíncrono (BullMQ)** • **Retentativas + DLQ + Notificação por e-mail**
 
 ## Índice
 
-* [Arquitetura e pastas](#arquitetura-e-pastas)
-* [Requisitos](#requisitos)
-* [Variáveis de ambiente](#variáveis-de-ambiente)
-* [Como rodar (Docker)](#como-rodar-docker)
-* [Como rodar (local)](#como-rodar-local)
-* [Testes](#testes)
-* [Swagger / Autenticação](#swagger--autenticação)
-* [Recursos da API](#recursos-da-api)
-* [Validações e formato de erros](#validações-e-formato-de-erros)
-* [Front-end (estado atual)](#front-end-estado-atual)
-* [Checklist dos níveis](#checklist-dos-níveis)
-* [Scripts úteis](#scripts-úteis)
-* [Notas técnicas e decisões](#notas-técnicas-e-decisões)
-
+- [Arquitetura e pastas](#arquitetura-e-pastas)
+- [Requisitos](#requisitos)
+- [Variáveis de ambiente](#variáveis-de-ambiente)
+- [Como rodar (Docker)](#como-rodar-docker)
+- [Como rodar (local)](#como-rodar-local)
+- [Testes](#testes)
+- [Swagger / Autenticação](#swagger--autenticação)
+- [Recursos da API](#recursos-da-api)
+  - [Autenticação](#autenticação)
+  - [Usuários](#usuários)
+  - [Cedentes (Assignor)](#cedentes-assignor)
+  - [Recebíveis (Payable)](#recebíveis-payable)
+  - [Criação integrada](#criação-integrada)
+  - [Batch (Nível 7/8)](#batch-nível-78)
+- [Validações e formato de erros](#validações-e-formato-de-erros)
+- [Front-end (estado atual)](#front-end-estado-atual)
+- [Checklist dos níveis](#checklist-dos-níveis)
+- [Scripts úteis](#scripts-úteis)
+- [Notas técnicas e decisões](#notas-técnicas-e-decisões)
 
 ## Arquitetura e pastas
 
 ```
 apps/
-api/                  # NestJS + Prisma (monólito simples)
+api/                  # NestJS + Prisma
 src/
 prisma/
-data/               # banco SQLite (persistido via volume)
+data/               # banco SQLite (dev local)
 Dockerfile
 web/                  # Vite + React
 src/
@@ -36,40 +41,55 @@ docker/
 docker-compose.yml  # orquestração local (api, web, redis, mailhog)
 .github/
 assets/
-````
+```
+
 ## Requisitos
 
-* Node.js **20+**
-* **PNPM 9**
-* Docker e Docker Compose
+- Node.js **20+**
+- **PNPM 9**
+- Docker e Docker Compose
 
 ## Variáveis de ambiente
 
-### API (`apps/api/.env` no modo local)
+### API (`apps/api/.env`, ambiente local)
 
 ```dotenv
 PORT=5029
 JWT_SECRET=dev-secret
 DATABASE_URL=file:./data/dev.db
+MAIL_HOST=localhost
+MAIL_PORT=1025
+MAIL_FROM=no-reply@bankme.local
+REDIS_HOST=localhost
+REDIS_PORT=6379
+# Nível 8 (retentativas)
+BATCH_MAX_ATTEMPTS=3
+BATCH_BACKOFF_MS=2000
 ````
 
-### Web (`apps/web/.env` no modo local)
+### Web (`apps/web/.env`, ambiente local)
 
 ```dotenv
 VITE_API_URL=http://localhost:5029
 ```
 
-### Docker (via `docker-compose.yml`)
+### Docker (`infra/docker/docker-compose.yml`)
 
-* `JWT_SECRET`, `DATABASE_URL` são passados para o container.
-* Usuário admin inicial pode ser criado no start via:
+* `JWT_SECRET`, `DATABASE_URL`, `MAIL_*`, `REDIS_*`, `BATCH_*` são passados ao container.
+* Usuário admin inicial (seed no start) via:
 
 ```dotenv
 ADMIN_LOGIN=aprovame
 ADMIN_PASSWORD=aprovame
 ADMIN_SCOPES=assignor:read,assignor:write,payable:read,payable:write,users:read,users:write
 ```
- 
+
+> **Observação (SQLite no Docker):** no compose, o volume mapeia o caminho do banco no container e `DATABASE_URL` usa caminho **absoluto**. Exemplo usado:
+>
+> * Volume: `api_data:/app/apps/api/prisma/data`
+> * `DATABASE_URL=file:/app/apps/api/prisma/data/dev.db`
+
+
 ## Como rodar (Docker)
 
 ```bash
@@ -80,15 +100,32 @@ Acessos:
 
 * API: [http://localhost:5029](http://localhost:5029)  (Swagger em **/docs**)
 * Web: [http://localhost:8080](http://localhost:8080)
+* Mailhog: [http://localhost:8025](http://localhost:8025)  (captura os e-mails de notificação)
 * Redis: `localhost:6379`
-* Mailhog: [http://localhost:8025](http://localhost:8025)
 
 Notas:
 
-* O container da API aplica `prisma migrate deploy` no start.
-* Se variáveis `ADMIN_*` forem definidas, cria/atualiza um usuário admin.
-* O SQLite persiste no volume `api_data:/app/apps/api/data`.
+* A API roda `prisma migrate deploy` e `seed` no start (quando configurado).
+* O SQLite persiste no volume `api_data` (mapeado para `/app/apps/api/prisma/data` no container).
+* Redis e Mailhog sobem juntos para suportar **batch** e **e-mail**.
 
+### Dicas de inspeção
+
+Entrar no container e ver o arquivo do banco:
+
+```bash
+docker exec -it desafio-bankme-api-1 sh
+ls -la /app/apps/api/prisma/data
+```
+
+Checar filas (BullMQ) rapidamente:
+
+```bash
+docker exec -it desafio-bankme-redis-1 redis-cli
+KEYS bull:*
+```
+
+Ver e-mails de batch: abra [http://localhost:8025](http://localhost:8025)
 
 ## Como rodar (local)
 
@@ -112,7 +149,6 @@ Acessos:
 * API: [http://localhost:5029](http://localhost:5029) (Swagger em **/docs**)
 * Web: [http://localhost:8080](http://localhost:8080)
 
-
 ## Testes
 
 Unitários:
@@ -130,7 +166,7 @@ pnpm -C apps/api test:e2e
 Observações:
 
 * E2E usa `DATABASE_URL=file:./test.db`.
-* `JWT_SECRET` é injetado nos testes automaticamente.
+* `JWT_SECRET` é injetado nos testes.
 * O token é obtido via `/integrations/auth`.
 
 ## Swagger / Autenticação
@@ -147,7 +183,7 @@ Resposta:
 { "access_token": "<jwt>", "expiresIn": 60 }
 ```
 
-2. No Swagger, clique em **Authorize**, selecione **BearerAuth** e cole somente o token.
+2. No Swagger, clique em **Authorize**, selecione **BearerAuth** e cole o token.
 3. Todas as rotas (exceto `/integrations/auth`) exigem **JWT válido** + **escopos**.
 
 ## Recursos da API
@@ -177,15 +213,84 @@ Resposta:
 
 ### Criação integrada
 
-* `POST /integrations/payable/with-assignor`
-  *(escopos: `assignor:write`, `payable:write`)*
+* `POST /integrations/payable/with-assignor` *(escopos: `assignor:write`, `payable:write`)*
 
+### Batch (Nível 7/8)
+
+**Enfileirar lote**
+
+* `POST /integrations/payable/batch` *(escopos: `assignor:write`, `payable:write`)*
+
+Payload (máx. **10.000** itens):
+
+```json
+{
+  "notifyEmail": "ops@bankme.local",
+  "items": [
+    {
+      "notifyEmail": "user1@example.com",
+      "assignor": {
+        "id": "7b6b1a24-7b9f-4f1c-91b1-9b6c3f7c5d10",
+        "document": "12345678901",
+        "email": "cedente@example.com",
+        "phone": "+5511999999999",
+        "name": "Empresa XYZ Ltda"
+      },
+      "payable": {
+        "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+        "value": 123.45,
+        "emissionDate": "2025-09-02T00:33:41.202Z"
+      }
+    }
+  ]
+}
+```
+
+Resposta:
+
+```json
+{ "jobId": "123" }
+```
+
+**Status do job**
+
+* `GET /integrations/payable/batch/:jobId/status` *(escopos: `assignor:read`, `payable:read`)*
+
+Exemplo de resposta:
+
+```json
+{
+  "id": "123",
+  "state": "completed",
+  "progress": 100,
+  "returnvalue": { "okCount": 1, "failCount": 0, "dlqCount": 0, "attemptsPerItem": [1] },
+  "failedReason": null,
+  "attemptsMade": 0,
+  "finishedOn": 1725300000000,
+  "processedOn": 1725299999000
+}
+```
+
+**DLQ (dead-letter queue)**
+
+* `GET /integrations/payable/batch/dlq?limit=50` *(escopos: `assignor:read`, `payable:read`)*
+
+Retorna itens que estouraram o número de retentativas e foram movidos para a fila `payable-batch-dlq`.
+
+**Comportamento de retentativas (Nível 8)**
+
+* Retentativas por item com **backoff exponencial** configurável:
+
+  * `BATCH_MAX_ATTEMPTS` (padrão: 3)
+  * `BATCH_BACKOFF_MS` (padrão: 2000ms)
+* Ao final do job, um **e-mail de resumo** é enviado para `notifyEmail` do lote (via Mailhog no ambiente local).
+* Cada item pode ter `notifyEmail` próprio, mas o resumo final vai para o e-mail do lote.
 
 ## Validações e formato de erros
 
-* Campos com UUIDs, tamanhos máximos, unicidade (`assignor.document`, `assignor.email`).
+* Validação de UUIDs, tamanhos, unicidade (`assignor.document`, `assignor.email`).
 * `POST /integrations/payable` exige `assignorId` válido.
-* Erros seguem formato:
+* Formato de erro:
 
 ```json
 {
@@ -195,14 +300,13 @@ Resposta:
 }
 ```
 
-* `401` token inválido/expirado, `403` escopo insuficiente.
-
+* `401` token ausente/expirado/inválido, `403` escopo insuficiente.
 
 ## Front-end (estado atual)
 
-* **Nível 1/2**: cadastro de pagável validado (Zod) e envio para API.
+* **Nível 1/2**: formulário de criação de pagável (Zod) integrado na API.
 * Configurável via `VITE_API_URL`.
-* Próximos níveis: listagem, edição, exclusão, autenticação no front.
+* Próximos níveis: listagem/edição/exclusão e autenticação no front.
 
 ## Checklist dos níveis
 
@@ -214,6 +318,8 @@ Resposta:
 * [x] **Nível 4 – Autenticação**
 * [x] **Nível 5 – Permissões**
 * [x] **Nível 6 – Infra & Doc**
+* [x] **Nível 7 – Lotes (BullMQ + Redis + Mailhog)**
+* [x] **Nível 8 – Retentativas + DLQ + Status de job**
 
 ### Front-end
 
@@ -250,4 +356,5 @@ Infra:
 pnpm compose:up
 pnpm compose:down
 pnpm compose:build:nocache
+pnpm compose:restart
 ```

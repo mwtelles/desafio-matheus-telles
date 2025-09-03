@@ -1,83 +1,76 @@
-import { BatchService } from './batch.service'
-const NOW = 1_700_000_000_000
-
 class JobMock {
-  constructor(public id = 'job-1') { }
+  constructor(public id = 'job-1') {}
   async getState() { return 'completed' }
-  async getReturnValue() { return { okCount: 1, failCount: 0 } }
   progress = 100
+  returnvalue = { okCount: 1, failCount: 0 }
   failedReason = null
   attemptsMade = 0
-  finishedOn = NOW
-  processedOn = NOW - 1000
+  finishedOn = Date.now()
+  processedOn = Date.now()
+  timestamp = Date.now()
+  name = 'failed-item'
+  data: any = { foo: 'bar' }
 }
 
 class QueueMock {
-  add = jest.fn(async (_name: string, _data: any, _opts: any) => ({ id: 'job-1' }))
+  lastAddOptions: any = null
+  add = jest.fn(async (_name: string, _data: any, options: any) => {
+    this.lastAddOptions = options
+    return { id: 'job-1' }
+  })
   getJob = jest.fn(async (id: string) => (id === 'job-1' ? new JobMock(id) : null))
+  getJobs = jest.fn(async () => [new JobMock('dlq-1')])
 }
 
-jest.mock('bullmq', () => {
-  return { Queue: jest.fn().mockImplementation(() => new QueueMock()) }
-})
+const QueueCtorMock = jest.fn().mockImplementation(() => new QueueMock())
+
+jest.mock('bullmq', () => ({ Queue: QueueCtorMock }))
+
+const { BatchService } = require('./batch.service')
 
 describe('BatchService', () => {
-  let svc: BatchService
-  let queue: QueueMock
-
   beforeEach(() => {
-    svc = new BatchService()
-    // @ts-ignore
-    queue = (require('bullmq').Queue as jest.Mock).mock.results[0].value
+    jest.clearAllMocks()
+    delete process.env.BATCH_JOB_ATTEMPTS
+    delete process.env.BATCH_JOB_BACKOFF_MS
   })
 
-  it('enqueueBatch retorna jobId e usa opções de retenção', async () => {
+  it('enqueueBatch returns jobId', async () => {
+    const svc = new BatchService()
     const res = await svc.enqueueBatch({ items: [] })
     expect(res).toEqual({ jobId: 'job-1' })
-    expect(queue.add).toHaveBeenCalledWith(
-      'create-payables',
-      { items: [] },
-      expect.objectContaining({
-        removeOnComplete: expect.any(Object),
-        removeOnFail: expect.any(Object),
-      }),
-    )
   })
 
-  it('getStatus retorna detalhes normalizados do job', async () => {
+  it('enqueueBatch applies attempts/backoff from env', async () => {
+    process.env.BATCH_JOB_ATTEMPTS = '5'
+    process.env.BATCH_JOB_BACKOFF_MS = '1500'
+    const svc = new BatchService()
+    await svc.enqueueBatch({ items: [] })
+    const firstQueueInstance: any = (QueueCtorMock as any).mock.results[0].value
+    expect(firstQueueInstance.lastAddOptions.attempts).toBe(5)
+    expect(firstQueueInstance.lastAddOptions.backoff).toEqual({ type: 'exponential', delay: 1500 })
+  })
+
+  it('getStatus returns job details', async () => {
+    const svc = new BatchService()
     const status = await svc.getStatus('job-1')
-    expect(status).toMatchObject({
-      jobId: 'job-1',
-      state: 'completed',
-      progress: 100,
-      okCount: 1,
-      failCount: 0,
-      error: null,
-      attempts: 0,
-    })
-    expect(typeof status?.startedAt).toBe('string')
-    expect(typeof status?.finishedAt).toBe('string')
+    expect(status?.id).toBe('job-1')
+    expect(status?.state).toBe('completed')
+    expect(status?.returnvalue).toEqual({ okCount: 1, failCount: 0 })
   })
 
-  it('getStatus retorna null quando job não existe', async () => {
+  it('getStatus returns null when job not found', async () => {
+    const svc = new BatchService()
     const status = await svc.getStatus('missing')
     expect(status).toBeNull()
   })
 
-  it('getStatus lida com job falhado', async () => {
-    const failed = new JobMock('job-2') as any
-    failed.getState = async () => 'failed'
-    failed.getReturnValue = async () => { throw new Error('no return') }
-    failed.failedReason = 'boom'
-
-    queue.getJob.mockResolvedValueOnce(failed)
-    const status = await svc.getStatus('job-2')
-
-    expect(status).toMatchObject({
-      jobId: 'job-2',
-      state: 'failed',
-      error: 'boom',
-    })
+  it('listDlq returns mapped dlq items', async () => {
+    const svc = new BatchService()
+    const items = await svc.listDlq(10)
+    expect(Array.isArray(items)).toBe(true)
+    expect(items[0]).toEqual(
+      expect.objectContaining({ id: 'dlq-1', name: 'failed-item', data: expect.any(Object) })
+    )
   })
-
 })

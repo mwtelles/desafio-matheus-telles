@@ -18,6 +18,8 @@ services:
       - MAIL_FROM=no-reply@bankme.local
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      - BATCH_MAX_ATTEMPTS=3
+      - BATCH_BACKOFF_MS=2000
     ports:
       - "5029:5029"
     volumes:
