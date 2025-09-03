@@ -5,6 +5,7 @@ on:
   pull_request:
 permissions:
   contents: read
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
@@ -15,22 +16,22 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 9
-      - name: Use Node.js 20
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: pnpm
+
       - run: pnpm install --frozen-lockfile
-      - name: Prisma generate
-        run: pnpm -C apps/api prisma:generate
-      - name: Prisma migrate deploy
+      - run: pnpm -C apps/api prisma:generate
+      - run: pnpm -C apps/api build
+      - run: pnpm -C apps/web build
+      - run: pnpm -C apps/api test
+
+      - name: Prepare E2E DB (SQLite)
         run: pnpm -C apps/api exec prisma migrate deploy
-      - name: Build API
-        run: pnpm -C apps/api build
-      - name: Build Web
-        run: pnpm -C apps/web build
-      - name: Unit tests (API)
-        run: pnpm -C apps/api test
+        env:
+          DATABASE_URL: "file:./test.db"
+
       - name: E2E tests (API)
         run: pnpm -C apps/api test:e2e
         env:

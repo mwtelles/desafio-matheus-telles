@@ -1,0 +1,119 @@
+name: CD - ECS
+on:
+  push:
+    branches: [ main ]
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ${{ secrets.AWS_REGION }}
+  AWS_ACCOUNT_ID: ${{ secrets.AWS_ACCOUNT_ID }}
+  ECR_REPO_API: ${{ secrets.ECR_REPO_API }}
+  ECR_REPO_WEB: ${{ secrets.ECR_REPO_WEB }}
+  ECS_CLUSTER: ${{ secrets.ECS_CLUSTER }}
+  ECS_SERVICE_API: ${{ secrets.ECS_SERVICE_API }}
+  ECS_SERVICE_WEB: ${{ secrets.ECS_SERVICE_WEB }}
+  ECS_TASK_EXECUTION_ROLE_ARN: ${{ secrets.ECS_TASK_EXECUTION_ROLE_ARN }}
+  ECS_TASK_ROLE_ARN: ${{ secrets.ECS_TASK_ROLE_ARN }}
+  AWS_ROLE_TO_ASSUME: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+  SSM_JWT_SECRET_ARN: ${{ secrets.SSM_JWT_SECRET_ARN }}
+  REDIS_HOST: ${{ secrets.REDIS_HOST }}
+  MAIL_HOST: ${{ secrets.MAIL_HOST }}
+  VITE_API_URL: ${{ secrets.VITE_API_URL }}
+  EFS_FILESYSTEM_ID: ${{ secrets.EFS_FILESYSTEM_ID }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build & Push API image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: true
+          cache-from: type=registry,ref=${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPO_API }}:buildcache
+          cache-to: type=registry,ref=${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPO_API }}:buildcache,mode=max
+          tags: |
+            ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPO_API }}:${{ github.sha }}
+            ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPO_API }}:latest
+
+      - name: Build & Push Web image
+        uses: docker/build-push-action@v5
+        with:
+          context: apps/web
+          file: apps/web/Dockerfile
+          target: prod
+          push: true
+          build-args: |
+            VITE_API_URL=${{ env.VITE_API_URL }}
+          cache-from: type=registry,ref=${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPO_WEB }}:buildcache
+          cache-to: type=registry,ref=${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPO_WEB }}:buildcache,mode=max
+          tags: |
+            ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPO_WEB }}:${{ github.sha }}
+            ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPO_WEB }}:latest
+
+      - name: Install envsubst
+        run: sudo apt-get update && sudo apt-get install -y gettext-base
+
+      - name: Prepare API taskdef
+        run: |
+          export AWS_REGION="${{ env.AWS_REGION }}"
+          export ECS_TASK_EXECUTION_ROLE_ARN="${{ env.ECS_TASK_EXECUTION_ROLE_ARN }}"
+          export ECS_TASK_ROLE_ARN="${{ env.ECS_TASK_ROLE_ARN }}"
+          export SSM_JWT_SECRET_ARN="${{ env.SSM_JWT_SECRET_ARN }}"
+          export REDIS_HOST="${{ env.REDIS_HOST }}"
+          export MAIL_HOST="${{ env.MAIL_HOST }}"
+          export EFS_FILESYSTEM_ID="${{ env.EFS_FILESYSTEM_ID }}"
+          envsubst < infra/ecs/taskdef-api.json > taskdef-api.json
+
+      - name: Render API taskdef with image
+        id: render_api
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: taskdef-api.json
+          container-name: api
+          image: ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPO_API }}:${{ github.sha }}
+
+      - name: Deploy API service
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render_api.outputs.task-definition }}
+          service: ${{ env.ECS_SERVICE_API }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          wait-for-service-stability: true
+
+      - name: Prepare WEB taskdef
+        run: |
+          export AWS_REGION="${{ env.AWS_REGION }}"
+          export ECS_TASK_EXECUTION_ROLE_ARN="${{ env.ECS_TASK_EXECUTION_ROLE_ARN }}"
+          export ECS_TASK_ROLE_ARN="${{ env.ECS_TASK_ROLE_ARN }}"
+          envsubst < infra/ecs/taskdef-web.json > taskdef-web.json
+
+      - name: Render WEB taskdef with image
+        id: render_web
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: taskdef-web.json
+          container-name: web
+          image: ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPO_WEB }}:${{ github.sha }}
+
+      - name: Deploy WEB service
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render_web.outputs.task-definition }}
+          service: ${{ env.ECS_SERVICE_WEB }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          wait-for-service-stability: true
