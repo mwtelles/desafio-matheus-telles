@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common'
+import { Body, Controller, Delete, Get, Param, Post, Put, Query } from '@nestjs/common'
 import { ApiBadRequestResponse, ApiConflictResponse, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags, ApiBearerAuth } from '@nestjs/swagger'
 import { AssignorsService } from './assignors.service'
 import { AssignorDto } from '../integrations/dto/assignor.dto'
@@ -19,6 +19,13 @@ export class AssignorsController {
   @ApiConflictResponse({ description: 'assignor unique constraint' })
   create(@Body() dto: AssignorDto) {
     return this.service.create(dto)
+  }
+
+  @Get()
+  @Scopes('assignor:read')
+  @ApiOkResponse({ type: AssignorDto, isArray: true })
+  list(@Query('q') q?: string) {
+    return this.service.findMany(q)
   }
 
   @Get(':id')

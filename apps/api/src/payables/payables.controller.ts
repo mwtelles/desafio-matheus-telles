@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put } from '@nestjs/common'
+import { Body, Controller, Delete, Get, Param, Post, Put, Query } from '@nestjs/common'
 import { ApiBadRequestResponse, ApiCreatedResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiTags, ApiBearerAuth, ApiConflictResponse } from '@nestjs/swagger'
 import { PayablesService } from './payables.service'
 import { CreatePayableDto } from './dto/create-payable.dto'
@@ -6,6 +6,7 @@ import { UpdatePayableDto } from './dto/update-payable.dto'
 import { PayableEntityDto } from './dto/payable-entity.dto'
 import { ValidationErrorResponseDto } from '../common/dto/field-error.dto'
 import { Scopes } from '../auth/scopes.decorator'
+import { PayableListItemDto } from './dto/payable-list-item.dto'
 
 @ApiTags('payable')
 @ApiBearerAuth()
@@ -20,6 +21,13 @@ export class PayablesController {
   @ApiConflictResponse({ description: 'restrição de unicidade' })
   create(@Body() dto: CreatePayableDto) {
     return this.service.create(dto)
+  }
+
+  @Get()
+  @Scopes('payable:read')
+  @ApiOkResponse({ type: PayableListItemDto, isArray: true })
+  list(@Query('q') q?: string) {
+    return this.service.findMany(q)
   }
 
   @Get(':id')

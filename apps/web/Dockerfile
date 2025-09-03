@@ -16,7 +16,7 @@ WORKDIR /repo
 COPY . .
 WORKDIR /repo/apps/web
 EXPOSE 8080
-CMD ["pnpm","dev","--host","0.0.0.0"]
+CMD ["pnpm","dev","--host","0.0.0.0","--port","8080","--strictPort"]
 
 FROM base AS build
 WORKDIR /repo
