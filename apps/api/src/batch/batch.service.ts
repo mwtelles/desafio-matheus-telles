@@ -3,21 +3,23 @@ import { Queue } from 'bullmq'
 
 @Injectable()
 export class BatchService {
-  private queue: Queue
-
-  constructor() {
-    this.queue = new Queue('payable-batch', {
-      connection: {
-        host: process.env.REDIS_HOST || 'redis',
-        port: Number(process.env.REDIS_PORT || 6379),
-      },
-    })
+  private connection = {
+    host: process.env.REDIS_HOST || 'redis',
+    port: Number(process.env.REDIS_PORT || 6379),
   }
 
+  private queue = new Queue('payable-batch', { connection: this.connection })
+  private dlq = new Queue('payable-batch-dlq', { connection: this.connection })
+
   async enqueueBatch(data: any) {
+    const attempts = Number(process.env.BATCH_JOB_ATTEMPTS ?? 1)
+    const backoffMs = Number(process.env.BATCH_JOB_BACKOFF_MS ?? 2000)
+
     const job = await this.queue.add('create-payables', data, {
-      removeOnComplete: { age: 60 * 60, count: 1000 },
-      removeOnFail: { age: 60 * 60 * 24, count: 1000 },
+      attempts,
+      backoff: attempts > 1 ? { type: 'exponential', delay: backoffMs } : undefined,
+      removeOnComplete: { age: 3600, count: 1000 },
+      removeOnFail: false,
     })
     return { jobId: job.id }
   }
@@ -25,24 +27,19 @@ export class BatchService {
   async getStatus(jobId: string) {
     const job = await this.queue.getJob(jobId)
     if (!job) return null
-
     const state = await job.getState()
-    let result: any = null
-    try {
-      result = await job.getReturnValue()
-    } catch {
-    }
+    const { id, progress, returnvalue, failedReason, attemptsMade, finishedOn, processedOn } = job as any
+    return { id, state, progress, returnvalue, failedReason, attemptsMade, finishedOn, processedOn }
+  }
 
-    return {
-      jobId: job.id,
-      state,
-      progress: job.progress ?? null,
-      okCount: result?.okCount ?? null,
-      failCount: result?.failCount ?? null,
-      error: job.failedReason || null,
-      attempts: job.attemptsMade ?? 0,
-      startedAt: job.processedOn ? new Date(job.processedOn).toISOString() : null,
-      finishedAt: job.finishedOn ? new Date(job.finishedOn).toISOString() : null,
-    }
+  async listDlq(limit = 50) {
+    const jobs = await this.dlq.getJobs(['waiting', 'delayed', 'failed'], 0, limit - 1, true)
+    return jobs.map((j) => ({
+      id: j.id,
+      name: j.name,
+      data: j.data,
+      failedReason: (j as any).failedReason ?? null,
+      timestamp: j.timestamp,
+    }))
   }
 }
